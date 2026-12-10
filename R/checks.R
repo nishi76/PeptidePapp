@@ -1,5 +1,6 @@
 # Run-level checks: internal standard, blanks, off-target signal -------------------------------------
 
+#' @noRd
 istd_check <- function(dat, settings) {
   # one value per injection (the internal standard is the same in every block, median over blocks)
   t <- dat %>% filter(is.finite(istd_area), !cls %in% c("OTHER", "MB/IS")) %>%      # MB/IS is the zero sample (internal standard only)
@@ -10,6 +11,7 @@ istd_check <- function(dat, settings) {
                median_istd = med)
 }
 
+#' @noRd
 blank_check <- function(dat, curves, settings) {
   lloq_area <- dplyr::bind_rows(lapply(curves, function(cv) {
     d <- cv$data %>% filter(!excluded)
@@ -23,6 +25,7 @@ blank_check <- function(dat, curves, settings) {
 }
 
 #' Signal of a peptide's block in wells that hold other peptides (background the own wells have to stand out from)
+#' @noRd
 offtarget_check <- function(dat, smp) {
   off <- dat %>% filter(cls == "SAMPLE", !is.na(owner), owner != analyte) %>%
     group_by(analyte) %>%
@@ -40,6 +43,7 @@ offtarget_check <- function(dat, smp) {
 }
 
 #' All notes the analysis wants the analyst to see
+#' @noRd
 collect_checks <- function(map_checks, curve_tbl, istd_tbl, blank_tbl, off_tbl, smp_q, papp, curves) {
   ck <- list(map_checks)
   add <- function(severity, check, analyte, detail) tibble::tibble(severity = severity, check = check, analyte = analyte, detail = detail)

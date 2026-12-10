@@ -13,12 +13,12 @@ study:
   study_id: "JC_82726"
   notebook_ref: ""
   analyst: "Nishikant Wase"
-  client: "Eli Lilly"
+  client: " "
   sample_receipt_date: ""
   sample_storage: "Cryo"
   assay_date: ""
   lcms_run_dates: ""         # used only when the export has no sequence details
-  sequence_name: "TMS03_1AQED2_JC_82726_Set1"
+  sequence_name: " "
 
 report:                    # cover page and approval page of the Word report
   company: "Thermo Fisher Scientific"

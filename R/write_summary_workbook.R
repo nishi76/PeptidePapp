@@ -2,6 +2,7 @@
 # Sheets: Summary (one row per peptide), Replicates (4 apical and 4 basal wells per peptide with
 # dilutions, mean, SD, %CV and Papp), Calibration, Standards, Run checks, Well map, Pooling (pooled runs only), Notes.
 
+#' @noRd
 papp_formula_text <- function(P, settings) {
   c(sprintf("Area basis: fraction transported = Rb*Vb / (Rb*Vb + Ra*Va); Papp = fraction * Va / (t * A)"),
     sprintf("Concentration basis: Papp = (Cb * Vb / t) / (A * C0)"),
@@ -14,6 +15,7 @@ papp_formula_text <- function(P, settings) {
     sprintf("Wells with flag matching '%s' are left out of the Papp calculation. Papp is reported in 1e-6 cm/s.", settings$drop_flags))
 }
 
+#' @noRd
 write_summary_workbook <- function(papp, curves, curve_tbl, protocol, dat, checks, istd_tbl, blank_tbl, off_tbl,
                                    settings, file, study = "", excl_used = tibble::tibble(), evidence = NULL) {
   library(openxlsx)

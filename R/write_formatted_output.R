@@ -3,6 +3,7 @@
 # Concentrations are corrected for the dilution factor. Avg, SD and %CV are written on the first row of every peptide and side
 # (apical or basal) from the wells that are not dropped by `drop_flags`; at least two values are needed.
 
+#' @noRd
 write_formatted_results <- function(papp, dat, protocol, settings, file) {
   mfull <- protocol$manifest_full
   if (is.null(mfull) || !nrow(mfull)) { pp_msg("Formatted results workbook skipped: no Manifest sheet in the protocol"); return(invisible(NULL)) }

@@ -6,6 +6,7 @@
 # Table with column widths worked out from the content: a column is never narrower than its longest word (so "Peptide" and
 # "AMY5421" do not break), the remaining width goes to the columns that want it, and the font shrinks when the minimum widths
 # do not fit on the page. `size` is the starting font size in points, `width` the table width in inches.
+#' @noRd
 ft_std <- function(df, size = 8, width = 6.5) {
   df[] <- lapply(df, as.character)
   df[] <- lapply(df, function(x) { x[is.na(x)] <- ""; x })
@@ -34,9 +35,12 @@ ft_std <- function(df, size = 8, width = 6.5) {
   flextable::valign(ft, valign = "top", part = "body")
 }
 
+#' @noRd
 fmt_num <- function(x, d = 3) ifelse(is.finite(x), formatC(x, digits = d, format = "g"), "")
+#' @noRd
 fmt_fix <- function(x, d = 1) ifelse(is.finite(x), formatC(x, digits = d, format = "f"), "")
 
+#' @noRd
 write_report <- function(file, papp, curves, curve_tbl, protocol, dat, checks, istd_tbl, blank_tbl, off_tbl,
                          settings, study = "STUDY", excl_used = tibble::tibble(), plot_dir = tempfile("rplots"),
                          raw_file = "", protocol_file = "", evidence = NULL) {

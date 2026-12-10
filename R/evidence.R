@@ -7,8 +7,10 @@
 # Backend functions pp_raw_index() and pp_raw_spectra() are the only places that touch rawrr. A test
 # backend can be set with options(PeptidePapp.raw_backend = list(index = f, spectra = g)).
 
+#' @noRd
 ev_norm <- function(x) gsub("[^a-z0-9]", "", tolower(as.character(x)))
 
+#' @noRd
 check_rawrr <- function() {
   if (!requireNamespace("rawrr", quietly = TRUE))
     stop("The PRM evidence module reads Thermo .raw files with the 'rawrr' package.\n",
@@ -20,6 +22,7 @@ check_rawrr <- function() {
 }
 
 #' Scan index of a raw file: scan, scan_type, rt (min), prec_mz, ms_order, charge
+#' @noRd
 pp_raw_index <- function(file) {
   be <- getOption("PeptidePapp.raw_backend")
   idx <- if (!is.null(be)) be$index(file) else { check_rawrr(); rawrr::readIndex(file) }
@@ -31,6 +34,7 @@ pp_raw_index <- function(file) {
 }
 
 #' Peaks (mz, int) of one rawrr spectrum. Centroid data are used when present, profile data are peak-picked.
+#' @noRd
 spec_peaks <- function(s) {
   mz <- s$centroid.mZ; it <- s$centroid.intensity
   if (is.null(mz) || length(mz) == 0) {
@@ -46,6 +50,7 @@ spec_peaks <- function(s) {
 }
 
 #' Peak lists for a set of scan numbers (list named by scan number)
+#' @noRd
 pp_raw_spectra <- function(file, scans) {
   be <- getOption("PeptidePapp.raw_backend")
   out <- list()
@@ -65,6 +70,7 @@ pp_raw_spectra <- function(file, scans) {
 #' Precursor m/z of every peptide and of the internal standard.
 #' Sources, in order of priority: settings$evidence_targets_file (analyte, precursor_mz, charge) and the
 #' protocol molecular weights (precursor at z = 4).
+#' @noRd
 evidence_targets <- function(protocol, settings) {
   z <- as.integer(settings$evidence_charge %||% 4L); pr <- 1.007276466
   pep <- protocol$peptides; rows <- list()
@@ -97,6 +103,7 @@ evidence_targets <- function(protocol, settings) {
 }
 
 #' Optional fragment lists: csv with analyte, fragment_mz (theoretical m/z, one row per fragment)
+#' @noRd
 evidence_fragments <- function(settings, raw_data = NULL) {
   out <- list()
   # default source: the Quant Ion column of the Chromeleon export (fragment m/z values per peptide)
@@ -120,6 +127,7 @@ evidence_fragments <- function(settings, raw_data = NULL) {
 }
 
 #' Table of the raw files with role (standard or sample) and label
+#' @noRd
 evidence_files_table <- function(files, settings) {
   files <- normalizePath(files, mustWork = TRUE)
   t <- tibble::tibble(file = files, raw_file = basename(files))
@@ -140,6 +148,7 @@ evidence_files_table <- function(files, settings) {
 
 ## ---- extraction --------------------------------------------------------------------------------
 
+#' @noRd
 pick_fragments <- function(peaks, prec, n, min_rel = 0.05, spacing = 1.2) {
   p <- peaks[abs(peaks$mz - prec) > 1.5 & peaks$mz > 100, , drop = FALSE]
   if (!nrow(p)) return(numeric())
@@ -152,16 +161,19 @@ pick_fragments <- function(peaks, prec, n, min_rel = 0.05, spacing = 1.2) {
   sort(sel)
 }
 
+#' @noRd
 ion_int <- function(peaks, mz, ppm) {
   w <- abs(peaks$mz - mz) <= mz * ppm * 1e-6
   if (any(w)) max(peaks$int[w]) else 0
 }
+#' @noRd
 ion_obs <- function(peaks, mz, ppm) {
   w <- which(abs(peaks$mz - mz) <= mz * ppm * 1e-6)
   if (!length(w)) return(NA_real_)
   peaks$mz[w[which.max(peaks$int[w])]]
 }
 
+#' @noRd
 peak_window <- function(rt, y, a, frac = 0.05, half_width = 1) {
   thr <- frac * y[a]; l <- a; r <- a
   while (l > 1 && y[l - 1] > thr && rt[a] - rt[l - 1] <= half_width) l <- l - 1
@@ -169,6 +181,7 @@ peak_window <- function(rt, y, a, frac = 0.05, half_width = 1) {
   c(l, r)
 }
 
+#' @noRd
 fwhm_min <- function(rt, y, a) {
   h <- y[a] / 2
   cross <- function(idx) {                       # idx: indices walking away from the apex
@@ -181,6 +194,12 @@ fwhm_min <- function(rt, y, a) {
 }
 
 #' Extract the PRM evidence of all targets from one raw file
+#' @param file path of the Thermo .raw file
+#' @param role role of the file in the evidence report (e.g. standard or sample)
+#' @param label display label of the file
+#' @param targets table of target peptides and precursor m/z
+#' @param settings settings list from [load_settings()]
+#' @param frag_user optional list of user-defined fragment m/z by analyte
 #' @param frag_ref list keyed "analyte|mz" with fragment m/z and apex data of a reference (standard) file
 evidence_extract <- function(file, role, label, targets, settings, frag_user = list(), frag_ref = list()) {
   idx <- pp_raw_index(file)
@@ -236,6 +255,7 @@ evidence_extract <- function(file, role, label, targets, settings, frag_user = l
 
 ## ---- figures ------------------------------------------------------------------------------------
 
+#' @noRd
 evidence_title <- function(r) {
   m <- r$meta
   list(title = paste0(m$analyte, "   |   ", m$label, " (", m$role, ")"),
@@ -247,6 +267,7 @@ evidence_title <- function(r) {
 
 # Gaussian smoothing of a trace (display only; detection, area and FWHM use the raw points). n is the window in points
 # (7 by default); sigma = (n - 1) / 6, so the window edges sit at three standard deviations. Edges are renormalised.
+#' @noRd
 gauss_smooth <- function(y, n = 7) {
   n <- as.integer(n)
   if (!is.finite(n) || n < 3 || length(y) < 3) return(y)
@@ -255,6 +276,7 @@ gauss_smooth <- function(y, n = 7) {
   vapply(seq_along(y), function(i) { j <- (i - h):(i + h); ok <- j >= 1 & j <= length(y); sum(y[j[ok]] * k[ok]) / sum(k[ok]) }, 0)
 }
 
+#' @noRd
 plot_prm_trace <- function(r, settings) {
   tt <- evidence_title(r)
   if (is.null(r$trace)) return(ggplot() + theme_void() + labs(title = tt$title, subtitle = tt$sub))
@@ -277,6 +299,7 @@ plot_prm_trace <- function(r, settings) {
 }
 
 #' Apex MS2 spectrum, mirrored against the reference (standard) spectrum when one is given
+#' @noRd
 plot_ms2_spectrum <- function(r, ref = NULL, settings) {
   if (is.null(r$trace)) return(ggplot() + theme_void())
   p <- r$peaks; p$rel <- 100 * p$int / max(p$int)
@@ -301,6 +324,7 @@ plot_ms2_spectrum <- function(r, ref = NULL, settings) {
   g
 }
 
+#' @noRd
 evidence_page <- function(r, ref, settings) {
   ggpubr::ggarrange(plot_prm_trace(r, settings), plot_ms2_spectrum(r, ref, settings), ncol = 1, heights = c(1, 1.15))
 }
@@ -311,6 +335,7 @@ evidence_page <- function(r, ref, settings) {
 #' @return list(table, results, pdf, sheet_plots, unassigned) or NULL when no raw files are given
 #' Which mixture(s) each peptide belongs to, from the calibration standards of the export (Mix1_CAL n, Mix2_CAL n).
 #' Peptides with identical masses are kept in different mixtures, so a raw file only needs the targets of its own mix.
+#' @noRd
 peptide_mixes <- function(raw_data) {
   if (is.null(raw_data) || !all(c("name", "analyte", "theo") %in% names(raw_data))) return(list())
   d <- raw_data[grepl("^mix[ _-]*[0-9]+", raw_data$name, ignore.case = TRUE) & is.finite(raw_data$theo) & raw_data$theo > 0, ]
@@ -321,6 +346,7 @@ peptide_mixes <- function(raw_data) {
 
 #' Targets that belong to one raw file: the internal standard, and the peptides of the file's mixture.
 #' The mixture comes from the file name (Mix1, Mix2), the evidence_map csv (column mix), or the precursors found in the file.
+#' @noRd
 targets_for_file <- function(file, mix, targets, pm, settings) {
   if (!length(pm)) return(list(targets = targets, mix = mix))
   tm <- lapply(ev_norm(targets$analyte), function(k) pm[[k]])
@@ -336,6 +362,7 @@ targets_for_file <- function(file, mix, targets, pm, settings) {
   list(targets = targets[keep, ], mix = mix)
 }
 
+#' @noRd
 evidence_run <- function(raw_files, protocol, settings, out_dir, plot_dir, study = "", raw_data = NULL) {
   if (is.null(raw_files) || !length(raw_files)) return(NULL)
   ft <- evidence_files_table(raw_files, settings)
@@ -418,6 +445,7 @@ evidence_run <- function(raw_files, protocol, settings, out_dir, plot_dir, study
 ## ---- diagnostics --------------------------------------------------------------------------------
 #' Step-by-step check of one Thermo raw file with rawrr. Prints what each step returns so that a failure can be located.
 #' Usage: evidence_diagnose("C:/data/file.raw")
+#' @noRd
 evidence_diagnose <- function(raw_file) {
   check_rawrr()
   cat("rawrr version: ", as.character(utils::packageVersion("rawrr")), "\n", sep = "")

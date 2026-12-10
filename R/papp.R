@@ -5,6 +5,7 @@
 # V in mL, t in s, A in cm2, C0 = dose concentration in the unit of the calibrators.
 # Apical well n pairs with basal well n (A-E, B-F, C-G, D-H).
 
+#' @noRd
 assay_parameters <- function(protocol, settings) {
   va <- settings$vol_apical_mL %||% protocol$volumes$apical %||% 0.100
   vb <- settings$vol_basal_mL  %||% protocol$volumes$basal  %||% 0.200
@@ -18,6 +19,7 @@ assay_parameters <- function(protocol, settings) {
 }
 
 #' One row per peptide, side and well: re-injected wells are averaged over the injections that have a response
+#' @noRd
 collapse_wells <- function(smp) {
   smp %>% group_by(analyte, side, rep, well, plate) %>%
     group_modify(function(z, key) {
@@ -34,6 +36,7 @@ collapse_wells <- function(smp) {
     }) %>% ungroup()
 }
 
+#' @noRd
 compute_papp <- function(smp, curves, protocol, settings) {
   P <- assay_parameters(protocol, settings)
   bad_flag <- function(f) is.na(f) | grepl(settings$drop_flags, f)

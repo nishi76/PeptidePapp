@@ -4,6 +4,7 @@ status_levels <- c("Accepted", "Failed, retained", "Excluded from fit")
 status_cols   <- stats::setNames(c("black", "darkorange", "red"), status_levels)
 status_shapes <- stats::setNames(c(16, 17, 4), status_levels)
 
+#' @noRd
 std_status <- function(df) {
   df$status <- factor(dplyr::case_when(df$excluded ~ "Excluded from fit", !df$pass ~ "Failed, retained", TRUE ~ "Accepted"),
                       levels = status_levels)
@@ -11,6 +12,7 @@ std_status <- function(df) {
 }
 
 #' Calibration curve and bias plot of one peptide (two panels)
+#' @noRd
 plot_calibration_one <- function(cv, settings, panels = c("curve", "bias")) {
   sd_ <- std_status(cv$data)
   x_lab <- paste0("Nominal (", settings$conc_unit, ")")
@@ -39,6 +41,7 @@ plot_calibration_one <- function(cv, settings, panels = c("curve", "bias")) {
 istd_colours <- c(STD = "#1f77b4", SAMPLE = "#2ca02c", BLANK = "#7f7f7f", RB = "#7f7f7f", MB = "#7f7f7f", `MB/IS` = "#9467bd", OTHER = "#bcbd22")
 
 #' Internal standard area over the injections given (a peptide sheet or the whole run)
+#' @noRd
 plot_istd <- function(df, settings, title = NULL) {
   df <- df[is.finite(df$istd_area) & !df$cls %in% c("MB/IS", "OTHER"), ]    # MB/IS (zero sample) is left out of the scale
   if (!nrow(df)) return(ggplot() + theme_void() + ggtitle("No internal standard signal"))
@@ -57,6 +60,7 @@ plot_istd <- function(df, settings, title = NULL) {
     ggpubr::theme_pubr(base_size = 9) + theme(legend.position = "bottom", plot.title = element_text(size = 9))
 }
 
+#' @noRd
 plot_calibration_grid <- function(curves, settings, what = c("curve", "bias")) {
   what <- match.arg(what)
   sd_ <- std_status(dplyr::bind_rows(lapply(curves, `[[`, "data")))
@@ -79,6 +83,7 @@ plot_calibration_grid <- function(curves, settings, what = c("curve", "bias")) {
   }
 }
 
+#' @noRd
 plot_papp_bar <- function(papp, settings) {
   r <- papp$reps %>% filter(valid) %>% transmute(analyte, Papp = Papp_cm_s * 1e6)
   s <- papp$summary %>% filter(is.finite(Papp_mean))
@@ -93,6 +98,7 @@ plot_papp_bar <- function(papp, settings) {
     ggpubr::theme_pubr(base_size = 9)
 }
 
+#' @noRd
 plot_papp_compare <- function(papp) {
   s <- papp$summary %>% filter(is.finite(Papp_area_mean), is.finite(Papp_conc_mean))
   if (nrow(s) < 2) return(NULL)
@@ -104,6 +110,7 @@ plot_papp_compare <- function(papp) {
 }
 
 # Schematic of the transwell assay for the Background section. Volumes, dose, area and time come from the run.
+#' @noRd
 plot_transwell <- function(P, settings) {
   navy <- "#1F3A5F"; grey <- "#6B7785"; red <- "#C8102E"
   set.seed(3)

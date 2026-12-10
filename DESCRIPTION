@@ -27,3 +27,4 @@ NeedsCompilation: no
 Author: Nishikant Wase [aut, cre, cph]
     (<https://orcid.org/0000-0002-8955-3300>)
 Maintainer: Nishikant Wase <nishikant.wase@gmail.com>
+Config/roxygen2/version: 8.1.1

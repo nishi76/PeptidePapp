@@ -10,6 +10,8 @@
 #' Long format (fallback): a table with one row per peptide and injection and the columns
 #' analyte, injection name, area, ISTD area (optional: inj_no, type, level, theo, rt, comment).
 #' @return list(data = tibble, unit = "nM", format = "blocks"|"long")
+#' @param path path of the Chromeleon peak table (txt, csv or xlsx)
+#' @export
 read_raw_peaks <- function(path) {
   mats <- read_text_matrices(path)
   has_inj <- any(vapply(mats, function(m) any(grepl("^inj\\.?$", tolower(m))), logical(1)))
@@ -26,6 +28,7 @@ read_raw_peaks <- function(path) {
   list(data = d, unit = unit, format = fmt)
 }
 
+#' @noRd
 parse_peak_blocks <- function(mats) {
   out <- list()
   for (m in mats) {
@@ -68,6 +71,7 @@ parse_peak_blocks <- function(mats) {
   d
 }
 
+#' @noRd
 parse_long_table <- function(m) {
   hr <- which(rowSums(m != "") >= 3)[1]
   nm <- tolower(gsub("[^A-Za-z]", "", m[hr, ]))

@@ -1,8 +1,10 @@
 # Small helpers shared by all other files ------------------------------------------------
 
+#' @noRd
 `%||%` <- function(a, b) if (is.null(a) || (length(a) == 1 && is.na(a))) b else a
 
 #' Convert text to numeric; "n.a.", "NF", "INF" and blanks become NA
+#' @noRd
 num_clean <- function(x) {
   v <- suppressWarnings(as.numeric(x))
   v[!is.finite(v)] <- NA_real_
@@ -11,6 +13,7 @@ num_clean <- function(x) {
 
 #' Strip characters that do not belong in a sample name (zero-width spaces, "?" from a failed character conversion,
 #' other non-ASCII symbols). Letters, digits, ".", "_", "-", "/" and single spaces stay.
+#' @noRd
 clean_id <- function(x) {
   x <- iconv(as.character(x), to = "UTF-8", sub = "")
   x[is.na(x)] <- ""
@@ -18,9 +21,11 @@ clean_id <- function(x) {
   trimws(gsub("[ ]+", " ", x))
 }
 
+#' @noRd
 pp_msg <- function(...) message("[PeptidePapp] ", ...)
 
 #' Convert a concentration to nM. Units understood: pM, nM, uM, mM, M
+#' @noRd
 to_nM <- function(value, unit) {
   u <- tolower(gsub("[^A-Za-z]", "", as.character(unit)))
   f <- c(pm = 1e-3, nm = 1, um = 1e3, mm = 1e6, m = 1e9)[u]
@@ -29,6 +34,7 @@ to_nM <- function(value, unit) {
 }
 
 #' Read a text, csv or Excel file as a list of character matrices (one per sheet)
+#' @noRd
 read_text_matrices <- function(path) {
   if (!file.exists(path)) stop("File not found: ", path)
   ext <- tolower(tools::file_ext(path))
@@ -61,9 +67,11 @@ read_text_matrices <- function(path) {
 }
 
 #' First column index of a header cell that matches a regex
+#' @noRd
 find_col <- function(hdr, rx) { j <- which(grepl(rx, hdr, ignore.case = TRUE))[1]; if (is.na(j)) NA_integer_ else j }
 
 #' Study id taken from a file name such as "..._JC_82726_..." (first token that looks like XX_12345)
+#' @noRd
 guess_study_id <- function(...) {
   for (p in c(...)) {
     m <- regmatches(basename(p), regexpr("[A-Za-z]{1,4}_[0-9]{4,}", basename(p)))
@@ -73,6 +81,7 @@ guess_study_id <- function(...) {
 }
 
 #' Write a PNG with ragg when available, grDevices otherwise
+#' @noRd
 save_png <- function(plot, file, width = 7, height = 4, dpi = 200) {
   if (requireNamespace("ragg", quietly = TRUE)) {
     ragg::agg_png(file, width = width, height = height, units = "in", res = dpi)
@@ -83,10 +92,12 @@ save_png <- function(plot, file, width = 7, height = 4, dpi = 200) {
 }
 
 #' Format numbers for tables: significant digits, NA stays NA
+#' @noRd
 sig <- function(x, d = 4) ifelse(is.finite(x), signif(x, d), NA_real_)
 
 
 #' Read a text file whatever its encoding (UTF-8, or Windows Latin-1 as written by Chromeleon on Windows)
+#' @noRd
 read_lines_any <- function(path) {
   b <- readBin(path, "raw", file.size(path))
   if (length(b) >= 3 && all(b[1:3] == as.raw(c(0xef, 0xbb, 0xbf)))) b <- b[-(1:3)]

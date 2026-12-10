@@ -6,6 +6,7 @@
 # dilution, relative deviation, status and comment. The Chromeleon Amount, Concentration and RF columns are not reported.
 # The calibration curve and the internal standard plot sit to the right of the data.
 
+#' @noRd
 sheet_rows <- function(dat, quant, curves, an, settings, protocol = NULL) {
   d <- dat %>% filter(analyte == an, own_row) %>% arrange(inj_no)
   cv <- curves[[an]]
@@ -41,6 +42,7 @@ sheet_rows <- function(dat, quant, curves, an, settings, protocol = NULL) {
   d
 }
 
+#' @noRd
 write_compound_workbook <- function(dat, quant, curves, protocol, settings, file, plot_dir = tempfile("plots"), evidence_plots = NULL,
                                     unit = settings$conc_unit, na_text = "n.a.") {
   library(openxlsx)
@@ -123,6 +125,7 @@ write_compound_workbook <- function(dat, quant, curves, protocol, settings, file
 
 # Some openxlsx builds list package parts that they never write, which can make Excel offer to
 # repair the file. This removes only references to missing parts and leaves a complete file alone.
+#' @noRd
 drop_missing_parts <- function(path) {
   td <- tempfile("xlsxfix"); dir.create(td); on.exit(unlink(td, recursive = TRUE))
   utils::unzip(path, exdir = td)

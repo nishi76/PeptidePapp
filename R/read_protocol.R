@@ -5,12 +5,14 @@
 #   Manifest Concentration    Custom ID, plate and well of every sample
 #   Compound List for Quantitation   molecular weight and lot per peptide (optional)
 
+#' @noRd
 pick_sheet <- function(sheets, rx) {
   s <- sheets[grepl(rx, trimws(sheets), ignore.case = TRUE)]
   if (length(s)) s[1] else NA_character_
 }
 
 # Return the sheet as a character matrix, header row found by a regex on its cells
+#' @noRd
 sheet_table <- function(mats, sheet, header_rx) {
   m <- mats[[sheet]]
   hr <- which(apply(m, 1, function(r) any(grepl(header_rx, r, ignore.case = TRUE))))[1]
@@ -25,6 +27,8 @@ sheet_table <- function(mats, sheet, header_rx) {
 
 #' Read the protocol workbook
 #' @return list(peptides, manifest, platemap, volumes, doses, file)
+#' @param path path of the protocol workbook (.xlsx)
+#' @export
 read_protocol <- function(path) {
   mats <- read_text_matrices(path)
   sh <- names(mats)

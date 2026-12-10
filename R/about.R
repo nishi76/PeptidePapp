@@ -1,6 +1,7 @@
 # Author credit, disclosure and citation text. One place, used by the console banner,
 # peptidepapp_about() and the docs.
 
+#' @noRd
 .pp_version <- function() {
   v <- tryCatch(as.character(utils::packageVersion("PeptidePapp")), error = function(e) NA_character_)
   if (is.na(v)) "1.0.0" else v
@@ -34,6 +35,7 @@ peptidepapp_about <- function(quiet = FALSE) {
 }
 
 # short banner for the console
+#' @noRd
 pp_banner <- function() {
   cat("\n================================================================================\n",
       " PeptidePapp ", .pp_version(), " : peptide permeability (Papp) analysis\n",

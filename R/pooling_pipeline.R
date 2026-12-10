@@ -15,6 +15,7 @@
 #' @param settings_file optional YAML with settings (the pool_* keys, dil_apical and dil_basal are used)
 #' @param ... settings overrides, e.g. pool_tol_mz = 2, pool_vol_apical_uL = 50
 #' @return invisible list(plan, mixes, inputs, file)
+#' @export
 run_pooling <- function(protocol_file, out_dir = NULL, settings_file = NULL, ...) {
   s <- load_settings(settings_file, ...)
   study <- s$study_id %||% guess_study_id(protocol_file)
@@ -51,6 +52,7 @@ run_pooling <- function(protocol_file, out_dir = NULL, settings_file = NULL, ...
 #'   pooling workbook written by [write_pool_worksheet()] (sheet Bench_Worksheet)
 #' @return tibble with one row per pooled well: pool, analyte, lsn, plate, well, side, pooling_factor,
 #'   predilution, calibrator_dilution and factor (the back-calculation factor), or NULL
+#' @export
 read_pool_plan <- function(x) {
   if (is.null(x) || (is.character(x) && (length(x) == 0 || is.na(x[1]) || !nzchar(x[1])))) return(NULL)
   if (inherits(x, "pool_plan")) {
@@ -87,6 +89,7 @@ read_pool_plan <- function(x) {
 }
 
 #' Short description of the pooling used in a run, for the checks, workbooks and report
+#' @noRd
 pooling_summary <- function(dat, plan) {
   if (is.null(plan)) return(list(used = FALSE))
   inj <- dat %>% filter(!is.na(pool)) %>% distinct(pool)
@@ -101,6 +104,7 @@ pooling_summary <- function(dat, plan) {
 }
 
 #' Lines that explain the pooling (Notes sheet and report)
+#' @noRd
 pooling_text <- function(pl) {
   if (!isTRUE(pl$used)) return(character())
   c(sprintf("Samples were pooled before extraction: %s pools of %s wells, one well per peptide in each pool (pooling factor %s).",
@@ -113,6 +117,7 @@ pooling_text <- function(pl) {
 }
 
 #' Pooled wells and crosstalk, for the summary workbook
+#' @noRd
 pooling_tables <- function(papp, dat, curves) {
   lloq <- vapply(curves, function(z) z$lloq, numeric(1))
   wells <- papp$wells %>% filter(!is.na(pool), nzchar(pool)) %>%

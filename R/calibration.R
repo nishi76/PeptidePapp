@@ -1,11 +1,13 @@
 # Weighted calibration curves ---------------------------------------------------------------------
 
+#' @noRd
 weight_label <- function(settings) c("none", "1/x", "1/x^2")[match(settings$weight_pow, 0:2)]
 
 #' Regression of response on nominal amount.
 #' model: "linear", "quadratic" or "bilinear" (two linear segments; the breakpoint is the standard level
 #' that gives the smallest weighted residual sum, with at least 3 levels per segment).
 #' wp: weighting power, 0 = none, 1 = 1/x, 2 = 1/x^2.
+#' @noRd
 fit_curve <- function(d, model, wp) {
   d$w <- 1 / d$nominal^wp
   if (model == "linear") return(lm(response ~ nominal, data = d, weights = w))
@@ -22,6 +24,7 @@ fit_curve <- function(d, model, wp) {
   structure(list(low = best$lo, high = best$hi, bp = best$bp, d = d, wp = wp), class = "bilin")
 }
 
+#' @noRd
 fit_predict <- function(fit, x) {
   if (inherits(fit, "bilin")) {
     pl <- predict(fit$low, data.frame(nominal = x)); ph <- predict(fit$high, data.frame(nominal = x))
@@ -29,6 +32,7 @@ fit_predict <- function(fit, x) {
   } else predict(fit, data.frame(nominal = x))
 }
 
+#' @noRd
 fit_r2 <- function(fit) {
   if (!inherits(fit, "bilin")) return(summary(fit)$r.squared)
   d <- fit$d; w <- 1 / d$nominal^fit$wp; y <- d$response
@@ -37,6 +41,7 @@ fit_r2 <- function(fit) {
 }
 
 # intercept, slope, quadratic term, and for bilinear the breakpoint and the high segment
+#' @noRd
 fit_coefs <- function(fit) {
   if (inherits(fit, "bilin")) {
     a <- unname(coef(fit$low)); b <- unname(coef(fit$high))
@@ -46,6 +51,7 @@ fit_coefs <- function(fit) {
   list(intercept = cf[1], slope = cf[2], quad = if (length(cf) == 3) cf[3] else NA_real_, bp = NA_real_, intercept_high = NA_real_, slope_high = NA_real_)
 }
 
+#' @noRd
 choose_model <- function(d, settings) {
   if (settings$model %in% c("linear", "quadratic", "bilinear")) return(settings$model)
   if (length(unique(d$nominal)) < 6) return("linear")
@@ -57,6 +63,7 @@ choose_model <- function(d, settings) {
 #' Inverse prediction. For the quadratic both roots are computed and the one closest to the
 #' linear estimate is kept; for the bilinear the segment is chosen from the response at the breakpoint.
 #' NA when the response lies outside the curve.
+#' @noRd
 back_calc <- function(fit, y) {
   if (inherits(fit, "bilin")) {
     a <- unname(coef(fit$low)); b <- unname(coef(fit$high))
@@ -79,6 +86,7 @@ back_calc <- function(fit, y) {
 
 #' Fit the curve of one peptide. Standards switched off by the analyst (user_excl) are never
 #' used; failing standards are dropped one at a time while min_levels and min_frac hold.
+#' @noRd
 build_curve <- function(d, settings) {
   d <- d %>% filter(nominal > 0, is.finite(response)) %>% arrange(nominal, inj_no) %>% as.data.frame()
   if (is.null(d$user_excl)) d$user_excl <- FALSE
@@ -120,6 +128,7 @@ build_curve <- function(d, settings) {
 
 #' Calibration curves for all peptides. `std` holds the calibration standards with
 #' analyte, nominal, response, inj_no and user_excl.
+#' @noRd
 build_curves <- function(std, settings) {
   parts <- std %>% group_by(analyte) %>% group_split()
   cl <- lapply(parts, build_curve, settings = settings)
@@ -129,6 +138,7 @@ build_curves <- function(std, settings) {
   Filter(Negate(is.null), cl)
 }
 
+#' @noRd
 curve_equation <- function(cv) {
   f <- function(x) formatC(x, digits = 4, format = "g")
   sg <- function(x) paste(if (x < 0) "-" else "+", f(abs(x)))
@@ -139,6 +149,7 @@ curve_equation <- function(cv) {
   else paste0("y = ", f(k$quad), " x^2 ", sg(k$slope), " x ", sg(k$intercept))
 }
 
+#' @noRd
 curve_table <- function(cl, settings) {
   dplyr::bind_rows(lapply(cl, function(cv) {
     k <- fit_coefs(cv$fit)
@@ -153,6 +164,7 @@ curve_table <- function(cl, settings) {
 }
 
 #' Read analyst exclusions (columns analyte, inj_no, sample_name, reason) and mark the standards
+#' @noRd
 apply_exclusions <- function(dat, file) {
   dat$user_excl <- FALSE; dat$excl_reason <- NA_character_
   used <- tibble::tibble()

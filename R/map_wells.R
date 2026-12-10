@@ -12,6 +12,7 @@
 #' it maps to the peptide's source well and takes the back-calculation factor of the plan as its dilution.
 #' In the block of any other peptide it is kept as crosstalk (`pool_other`), like a well of another peptide.
 #' @return list(dat = tibble, checks = tibble)
+#' @noRd
 map_injections <- function(raw, protocol, settings) {
   pep <- protocol$peptides; mf <- protocol$manifest; pm <- protocol$platemap
   d <- raw
@@ -188,6 +189,7 @@ map_injections <- function(raw, protocol, settings) {
 }
 
 #' Add the response, own-mix flag, empty-well flag and comment to the mapped table
+#' @noRd
 prepare_responses <- function(dat, settings) {
   d <- dat
   d$ratio <- ifelse(is.finite(d$area) & is.finite(d$istd_area) & d$istd_area > 0, d$area / d$istd_area, NA_real_)

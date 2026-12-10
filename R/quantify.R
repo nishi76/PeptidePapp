@@ -1,6 +1,7 @@
 # Back-calculate the assay wells --------------------------------------------------------------------
 
 #' Quantify rows (one peptide) against its calibration curve and set the flag
+#' @noRd
 quantify_rows <- function(d, cv) {
   if (is.null(cv)) {
     d$conc_meas <- NA_real_; d$flag <- "NO_CURVE"; d$conc <- NA_real_
@@ -20,6 +21,7 @@ quantify_rows <- function(d, cv) {
 }
 
 #' Quantify the assay wells of every peptide against its own curve
+#' @noRd
 quantify_all <- function(dat, curves) {
   d <- dat %>% filter(own_row, cls == "SAMPLE")
   out <- lapply(split(d, d$analyte), function(z) quantify_rows(z, curves[[z$analyte[1]]]))

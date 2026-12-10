@@ -12,6 +12,7 @@
 #'   settings key pool_plan.
 #' @param ... settings overrides, e.g. response = "area", model = "bilinear", weighting = "1/x"
 #' @return invisible list with all result tables and the paths of the files written
+#' @export
 run_pipeline <- function(raw_file, protocol_file, out_dir = NULL, settings_file = NULL, evidence_files = NULL, pool_plan = NULL, ...) {
   s <- load_settings(settings_file, ...)
   pool_src <- pool_plan %||% s$pool_plan

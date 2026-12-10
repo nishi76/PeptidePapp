@@ -1,6 +1,7 @@
 # Default settings and the YAML override -----------------------------------------------------
 
 #' Path of a file shipped in inst/extdata (works installed and when the R files are sourced)
+#' @noRd
 pp_extdata <- function(f) {
   here <- getOption("PeptidePapp.root", default = NULL)     # set by run_app.R when the R files are sourced
   if (!is.null(here) && file.exists(file.path(here, "inst", "extdata", f))) return(file.path(here, "inst", "extdata", f))
@@ -8,6 +9,10 @@ pp_extdata <- function(f) {
 }
 
 #' Build the settings list: package defaults, then the YAML file, then explicit overrides
+#' @param settings_file optional path of a YAML settings file (see inst/extdata/settings.yml)
+#' @param ... settings overrides, e.g. response = "area"
+#' @return named list of settings
+#' @export
 load_settings <- function(settings_file = NULL, ...) {
   base <- pp_extdata("settings.yml")
   s <- if (nzchar(base)) yaml::read_yaml(base) else list()
