@@ -171,3 +171,17 @@ test_that("whole-pool extraction and matched calibrator dilution", {
   expect_true(all(bf$wells$Well_conc_nM[bf$wells$Compartment == "Basal"] == 2))
   expect_true(all(bf$wells$Well_conc_nM[bf$wells$Compartment == "Apical"] == 200))
 })
+
+test_that("the workbook has a plate map with every pooled well coloured by mix", {
+  peps <- mock_peptides()
+  plan <- plan_pools(mock_layout(peps), assign_mixes(peps), extract_uL = 20)
+  f <- tempfile(fileext = ".xlsx")
+  write_pool_worksheet(plan, f)
+  sh <- readxl::excel_sheets(f)
+  expect_true("Plate_Map" %in% sh)
+  expect_equal(which(sh == "Plate_Map"), which(sh == "Pool_Summary") + 1)
+  pm <- suppressMessages(readxl::read_excel(f, "Plate_Map", col_names = FALSE, col_types = "text"))
+  cells <- unlist(pm)
+  expect_equal(sum(grepl("^Pool_", cells) & grepl("\n", cells)), nrow(plan$bench))
+  expect_true(read_pool_plan(f)$factor[1] > 0)                # bench sheet still read back
+})

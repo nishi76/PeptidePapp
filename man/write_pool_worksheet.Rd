@@ -25,5 +25,5 @@ The file path, invisibly.
 }
 \description{
 Sheets: Bench_Worksheet (one line per transfer, with columns to initial),
-Pool_Summary, Mix_Assignment, Conflicts, Results_Template, Notes.
+Pool_Summary, Plate_Map (colour plate grids), Calibrator_Prep, Mix_Assignment, Conflicts, Results_Template, Notes.
 }

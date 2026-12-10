@@ -200,10 +200,109 @@ pool_results_template <- function(plan) {
              Conc_nM = NA_real_, stringsAsFactors = FALSE)
 }
 
+#' Draw the plates as 96-well grids on a worksheet, each well coloured by mix
+#'
+#' One grid per source plate (rows A-H, columns 1-12). A pooled well shows its pool and peptide
+#' and is filled green (Mix1) or pink (Mix2); wells not in any pool are grey. A legend and a key
+#' that lists the wells of each pool follow the grids.
+#' @param wb openxlsx workbook.
+#' @param bench the bench table of a `pool_plan`.
+#' @param sheet sheet name.
+#' @noRd
+add_plate_map_sheet <- function(wb, bench, sheet = "Plate_Map") {
+  openxlsx::addWorksheet(wb, sheet, gridLines = FALSE)
+  cs <- function(...) openxlsx::createStyle(...)
+  fills <- c(Mix1 = "#00A86B", Mix2 = "#FFD6E0")
+  fonts <- c(Mix1 = "#FFFFFF", Mix2 = "#3A0D19")
+  mixes <- sort(unique(bench$Mix))
+  extra <- setdiff(mixes, names(fills))                      # more than two mixes: extra colours
+  if (length(extra)) {
+    pal <- c("#4C78A8", "#F2CF5B", "#B279A2", "#9D755D")
+    fills[extra] <- pal[seq_along(extra)]; fonts[extra] <- "#0B0B0B"
+  }
+  st_title <- cs(fontSize = 14, textDecoration = "bold")
+  st_head <- cs(fontSize = 10, textDecoration = "bold", halign = "center", valign = "center", fontColour = "#5A615D")
+  st_side <- cs(fontSize = 9, halign = "left", valign = "center", fontColour = "#5A615D")
+  st_empty <- cs(fgFill = "#EEF1EF", border = "TopBottomLeftRight", borderColour = "#FFFFFF")
+  st_well <- lapply(names(fills), function(m) cs(fgFill = fills[[m]], fontColour = fonts[[m]], fontSize = 8,
+                                                 halign = "center", valign = "center", wrapText = TRUE,
+                                                 border = "TopBottomLeftRight", borderColour = "#FFFFFF"))
+  names(st_well) <- names(fills)
+
+  openxlsx::writeData(wb, sheet, "Plate map: which wells go into which pool", startRow = 1, startCol = 1)
+  openxlsx::addStyle(wb, sheet, st_title, rows = 1, cols = 1)
+  openxlsx::writeData(wb, sheet, "Each pooled well shows its pool and peptide. Pool_<mix>_<row> takes that row from every plate. Rows A-D apical, E-H basal.",
+                      startRow = 2, startCol = 1)
+  plates <- unique(bench$Source_plate)
+  plates <- plates[order(suppressWarnings(as.integer(gsub("[^0-9]", "", plates))), plates)]
+  wcol <- suppressWarnings(as.integer(bench$Col))
+  wrow <- toupper(as.character(bench$Row))
+  ncol_p <- max(12L, wcol, na.rm = TRUE)
+  r <- 4
+  for (pl in plates) {
+    openxlsx::writeData(wb, sheet, pl, startRow = r, startCol = 1)
+    openxlsx::addStyle(wb, sheet, cs(fontSize = 12, textDecoration = "bold"), rows = r, cols = 1)
+    openxlsx::writeData(wb, sheet, t(seq_len(ncol_p)), startRow = r + 1, startCol = 3, colNames = FALSE)
+    openxlsx::addStyle(wb, sheet, st_head, rows = r + 1, cols = 2 + seq_len(ncol_p), gridExpand = TRUE)
+    for (i in seq_along(LETTERS[1:8])) {
+      L <- LETTERS[i]; rr <- r + 1 + i
+      openxlsx::writeData(wb, sheet, L, startRow = rr, startCol = 1)
+      openxlsx::addStyle(wb, sheet, st_head, rows = rr, cols = 1)
+      openxlsx::writeData(wb, sheet, if (i <= 4) "apical" else "basal", startRow = rr, startCol = 2)
+      openxlsx::addStyle(wb, sheet, st_side, rows = rr, cols = 2)
+      for (k in seq_len(ncol_p)) {
+        j <- which(bench$Source_plate == pl & wrow == L & wcol == k)
+        if (length(j)) {
+          j <- j[1]
+          openxlsx::writeData(wb, sheet, paste0(bench$Pool[j], "\n", bench$Peptide[j]), startRow = rr, startCol = 2 + k)
+          openxlsx::addStyle(wb, sheet, st_well[[bench$Mix[j]]], rows = rr, cols = 2 + k)
+        } else openxlsx::addStyle(wb, sheet, st_empty, rows = rr, cols = 2 + k)
+      }
+      openxlsx::setRowHeights(wb, sheet, rows = rr, heights = 34)
+    }
+    r <- r + 11
+  }
+
+  # legend
+  openxlsx::writeData(wb, sheet, "Legend", startRow = r, startCol = 1)
+  openxlsx::addStyle(wb, sheet, cs(fontSize = 12, textDecoration = "bold"), rows = r, cols = 1)
+  for (m in mixes) {
+    r <- r + 1
+    openxlsx::writeData(wb, sheet, m, startRow = r, startCol = 3)
+    openxlsx::addStyle(wb, sheet, st_well[[m]], rows = r, cols = 3)
+    openxlsx::writeData(wb, sheet, paste(sort(unique(bench$Peptide[bench$Mix == m])), collapse = ", "), startRow = r, startCol = 4)
+  }
+  r <- r + 1
+  openxlsx::addStyle(wb, sheet, st_empty, rows = r, cols = 3)
+  openxlsx::writeData(wb, sheet, "Not pooled (empty, control or calibrator well)", startRow = r, startCol = 4)
+
+  # key: wells of each pool
+  key <- do.call(rbind, lapply(split(seq_len(nrow(bench)), factor(bench$Pool, levels = unique(bench$Pool))), function(ix) {
+    b <- bench[ix, ]
+    data.frame(Pool = b$Pool[1], Mix = b$Mix[1], Compartment = b$Compartment[1], Wells = length(ix),
+               Source_wells = paste(vapply(split(b$Well, b$Source_plate), paste, "", collapse = " "), names(split(b$Well, b$Source_plate)),
+                                    sep = " on ", collapse = "; "),
+               stringsAsFactors = FALSE)
+  }))
+  r <- r + 2
+  openxlsx::writeData(wb, sheet, "Wells in each pool", startRow = r, startCol = 1)
+  openxlsx::addStyle(wb, sheet, cs(fontSize = 12, textDecoration = "bold"), rows = r, cols = 1)
+  openxlsx::writeData(wb, sheet, key, startRow = r + 1, startCol = 1,
+                      headerStyle = cs(textDecoration = "bold", fgFill = "#DDE6F0", border = "Bottom"))
+  for (m in mixes) {
+    ii <- which(key$Mix == m)
+    if (length(ii)) openxlsx::addStyle(wb, sheet, cs(fgFill = fills[[m]], fontColour = fonts[[m]]), rows = r + 1 + ii, cols = 1)
+  }
+  openxlsx::setColWidths(wb, sheet, cols = 1:2, widths = c(10, 7))
+  openxlsx::setColWidths(wb, sheet, cols = 2 + seq_len(ncol_p), widths = 10.5)
+  openxlsx::pageSetup(wb, sheet, orientation = "landscape", fitToWidth = TRUE, fitToHeight = FALSE)
+  invisible(wb)
+}
+
 #' Write the pooling plan to an Excel bench workbook
 #'
 #' Sheets: Bench_Worksheet (one line per transfer, with columns to initial),
-#' Pool_Summary, Mix_Assignment, Conflicts, Results_Template, Notes.
+#' Pool_Summary, Plate_Map (colour plate grids), Calibrator_Prep, Mix_Assignment, Conflicts, Results_Template, Notes.
 #'
 #' @param plan A `pool_plan` from [plan_pools()].
 #' @param file Output .xlsx path.
@@ -238,6 +337,8 @@ write_pool_worksheet <- function(plan, file, source_file = NA_character_,
   sm <- plan$summary
   add("Pool_Summary", sm,
       widths = c(rep(12, ncol(sm) - 2), 60, 60))
+
+  add_plate_map_sheet(wb, bench)
 
   ps <- plan$settings
   cal <- data.frame(
