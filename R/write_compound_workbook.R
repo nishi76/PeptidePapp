@@ -28,12 +28,14 @@ sheet_rows <- function(dat, quant, curves, an, settings, protocol = NULL) {
   d$reldev <- ifelse(d$cls == "STD" & is.finite(d$calc_final) & is.finite(d$theo_sheet) & d$theo_sheet > 0,
                      100 * (d$calc_final - d$theo_sheet) / d$theo_sheet, NA_real_)
   d$dil_sheet <- ifelse(d$cls == "SAMPLE", ifelse(d$side %in% "APICAL", settings$dil_apical, settings$dil_basal), NA_real_)
+  if ("dil" %in% names(d)) d$dil_sheet <- ifelse(d$cls == "SAMPLE" & is.finite(d$dil), d$dil, d$dil_sheet)   # pooled wells carry the plan factor
   d$ratio <- ifelse(is.finite(d$area) & is.finite(d$istd_area) & d$istd_area > 0, d$area / d$istd_area, NA_real_)
   # well location exactly as in the raw export (Vial column, for example R:A10 or B:E1)
   d$well_loc <- ifelse(!is.na(d$vial) & nzchar(d$vial), d$vial, NA_character_)
   d$plate_sheet <- ifelse(d$cls == "SAMPLE", d$plate, NA_integer_)
   d$comment <- vapply(seq_len(nrow(d)), function(i)
     paste(c(if (isTRUE(d$empty_well[i])) "Empty Well", if (isTRUE(d$reinj[i])) "Re-injection",
+            if ("pool" %in% names(d) && !is.na(d$pool[i])) paste0(if (isTRUE(d$pool_other[i])) "Pool crosstalk " else "Pooled in ", d$pool[i]),
             if (!is.na(d$raw_comment[i]) && nzchar(d$raw_comment[i])) d$raw_comment[i]), collapse = "; "), character(1))
   d$comment[d$comment == ""] <- NA_character_
   d

@@ -9,9 +9,12 @@ assay_parameters <- function(protocol, settings) {
   va <- settings$vol_apical_mL %||% protocol$volumes$apical %||% 0.100
   vb <- settings$vol_basal_mL  %||% protocol$volumes$basal  %||% 0.200
   dose_uM <- settings$dose_conc_uM %||% unique(na.omit(c(protocol$peptides$dose_uM, protocol$manifest$dose_uM)))[1] %||% NA_real_
+  pl <- settings$pooling %||% list(used = FALSE)
   list(Va = va, Vb = vb, t_s = settings$incubation_min * 60, area = settings$insert_area_cm2,
        dose_uM = dose_uM, C0_nominal_nM = to_nM(dose_uM, "uM"),
-       dil_apical = settings$dil_apical, dil_basal = settings$dil_basal)
+       dil_apical = if (isTRUE(pl$used)) pl$factor_apical else settings$dil_apical,
+       dil_basal = if (isTRUE(pl$used)) pl$factor_basal else settings$dil_basal,
+       pooled = isTRUE(pl$used), pooling = pl)
 }
 
 #' One row per peptide, side and well: re-injected wells are averaged over the injections that have a response
@@ -21,6 +24,7 @@ collapse_wells <- function(smp) {
       fin <- is.finite(z$response)
       tibble::tibble(
         n_inj = nrow(z), dil = z$dil[1],
+        pool = if ("pool" %in% names(z) && any(!is.na(z$pool))) paste(unique(z$pool[!is.na(z$pool)]), collapse = ";") else NA_character_,
         response = if (any(fin)) mean(z$response[fin]) else NA_real_,
         conc = if (any(fin) && any(is.finite(z$conc))) mean(z$conc[fin], na.rm = TRUE) else NA_real_,
         flag = paste(unique(if (any(fin)) z$flag[fin] else z$flag), collapse = ";"),
@@ -35,6 +39,8 @@ compute_papp <- function(smp, curves, protocol, settings) {
   bad_flag <- function(f) is.na(f) | grepl(settings$drop_flags, f)
   wells <- collapse_wells(smp)
   lloq <- tibble::tibble(analyte = names(curves), LLOQ = vapply(curves, function(z) z$lloq, numeric(1)))
+  wells <- wells %>% left_join(lloq, by = "analyte") %>%
+    mutate(lloq_well = LLOQ * ifelse(is.finite(dil), dil, 1)) %>% select(-LLOQ)   # LLOQ in the units of the well (x dilution or pool factor)
 
   wide <- wells %>% mutate(area_corr = response * dil) %>%
     select(analyte, side, rep, well, response, area_corr, dil, conc, flag, note) %>%
@@ -64,7 +70,7 @@ compute_papp <- function(smp, curves, protocol, settings) {
     valid_conc = basal_ok & is.finite(Q_basal) & Q_basal > 0 & is.finite(C0_used) & C0_used > 0,
     Papp_conc_cm_s = ifelse(valid_conc, Q_basal / (P$t_s * P$area * C0_used), NA_real_),
     recovery_pct = ifelse(apical_ok & basal_ok & is.finite(C0), 100 * (Q_apical + Q_basal) / (C0 * Va), NA_real_),
-    Papp_upper_cm_s = ifelse(basal_blq & is.finite(LLOQ) & is.finite(C0) & C0 > 0, LLOQ * Vb / (P$t_s * P$area * C0), NA_real_))
+    Papp_upper_cm_s = ifelse(basal_blq & is.finite(LLOQ) & is.finite(C0) & C0 > 0, LLOQ * ifelse(is.finite(dil_BASAL), dil_BASAL, 1) * Vb / (P$t_s * P$area * C0), NA_real_))
   r$Papp_cm_s <- if (identical(settings$papp_basis, "conc")) r$Papp_conc_cm_s else r$Papp_area_cm_s
   r$valid <- if (identical(settings$papp_basis, "conc")) r$valid_conc else r$valid_area
 

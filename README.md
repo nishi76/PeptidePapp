@@ -20,6 +20,13 @@ Outputs in `<study>_output/`:
 - `<study>_report.docx`: standardized report (summary, methods from `method_details.yml`, calibration, replicates, run quality, notes).
 - CSV copies of the main tables and PNG figures.
 
+## Pooled samples (optional, new in 1.0.0)
+Pooling cuts the number of injections. Two steps:
+1. Before the bench work: `source("run_pooling.R")` or `Rscript run_pooling.R protocol.xlsx`. It splits the peptides into Mix1 and Mix2 so no two peptides in a mix have +4 precursors within `pool_tol_mz` (and, if set, no 15.995 Da oxidation pair), plans one pool per mix per plate row (`Pool_<plate>_<row>`), and writes `<study>_pooling/<study>_pooling_plan.xlsx` (bench worksheet, pool summary, calibrator prep, mixes, conflicts, back-fill template).
+2. After the run: inject each pool under its pool name and run `Rscript run_app.R raw.txt protocol.xlsx --pool-plan=<study>_pooling_plan.xlsx` (or give the plan when `run_app.R` asks, or set `pool_plan` in settings.yml).
+
+Each pooled result is mapped back to the source well of every peptide in the pool and multiplied by the plan's back-calculation factor, pre-dilution x pooling factor / calibrator dilution (pilot plan: apical 100 x 9 / 9 = 100, basal 1 x 9 / 9 = 1). That factor replaces `dil_apical` / `dil_basal` for pooled wells, so the apical pre-dilution is applied once. A peak of a peptide in a pool it was not placed in is kept as crosstalk. The summary workbook gets a Pooling sheet (pool, well, factor, pool and well concentration, well-equivalent LLOQ, crosstalk) and the report a Pooled samples section. Volumes and dilutions are the `pool_*` keys in settings.yml.
+
 ## PRM evidence (optional)
 Give Thermo .raw files (`run_app.R` asks, or `evidence_files =`) to add the PRM trace, apex MS2 spectrum and an evidence PDF. Needs the Bioconductor package rawrr (see docs/Manual.md, section 10). No mzML conversion.
 
@@ -45,7 +52,7 @@ Analyst exclusions for single peptides: `excluded_points.csv` (analyte, inj_no, 
 Volumes come from the plate map titles, time 120 min and insert area 0.143 cm2 are settings. Both bases are always written; `papp_basis` picks the headline.
 
 ## Files
-One function group per file in `R/`: `utils`, `settings`, `read_raw`, `read_protocol`, `map_wells`, `calibration`, `quantify`, `papp`, `checks`, `plots`, `write_compound_workbook`, `write_summary_workbook`, `write_report`, `run_pipeline`. `run_app.R` sources them. The folder also installs as an R package (`R CMD INSTALL .`).
+One function group per file in `R/`: `utils`, `settings`, `read_raw`, `read_protocol`, `map_wells`, `calibration`, `quantify`, `papp`, `checks`, `plots`, `write_compound_workbook`, `write_summary_workbook`, `write_report`, `run_pipeline`; pooling in `pool_inputs`, `assign_mixes`, `plan_pools`, `backfill_pool_results` and `pooling_pipeline`. `run_app.R` and `run_pooling.R` source them. The folder also installs as an R package (`R CMD INSTALL .`).
 
 ## Author
 Nishikant Wase, PhD, author and developer. Research Scientist, Thermo Fisher Scientific. ORCID [0000-0002-8955-3300](https://orcid.org/0000-0002-8955-3300). Contact: nishikant.wase@gmail.com.
@@ -62,7 +69,7 @@ MIT, Copyright (c) 2026 Nishikant Wase. See `LICENSE`.
 ## Citation
 If this software contributes to work you publish, please cite it as:
 
-> Wase N (2026). PeptidePapp: Peptide Permeability (Papp) Data Analysis from LC-MS/MS Peak Areas. R package version 0.1.0.
+> Wase N (2026). PeptidePapp: Peptide Permeability (Papp) Data Analysis from LC-MS/MS Peak Areas. R package version 1.0.0.
 
 In R, `citation("PeptidePapp")` prints the same entry, and `peptidepapp_about()` prints the author, disclosure and citation notice.
 

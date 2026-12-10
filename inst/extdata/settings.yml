@@ -33,6 +33,23 @@ papp_basis: area             # area or conc: the basis reported as the headline 
 c0_mode: nominal             # concentration basis: nominal, mass_balance or apical_end
 drop_flags: "BLQ|NO_CURVE|OUT_OF_CURVE|NOT_FOUND"   # flags that remove a well from the Papp calculation
 
+# ---- pooled samples (optional; run_pooling.R plans the pools, run_app.R --pool-plan= uses them) ----------
+pool_plan: ~                 # path of <study>_pooling_plan.xlsx; empty: samples were not pooled
+pool_charge: 4               # precursor charge used to compare peptides: (MW + z*1.00728)/z
+pool_tol_mz: 2               # peptides with precursors closer than this go to different mixes (Mix1 / Mix2)
+pool_shift_da: 15.995        # also split peptides that differ by this mass (oxidation); empty to skip
+pool_shift_tol_mz: 0.1       # m/z tolerance for that shift
+pool_vol_apical_uL: 50       # volume of each (pre-diluted, dil_apical) apical well added to its pool
+pool_vol_basal_uL: 50        # volume of each basal well (dil_basal) added to its pool
+pool_extract_uL: ~           # volume of pool taken to extraction; empty: the whole pool
+pool_n_loads: 2              # loads used to extract that volume (for example 2 x 225 uL on the HLB plate)
+pool_calibrator_uL: 50       # calibrator volume per point
+pool_calibrator_dilution: 9  # calibrators diluted in step with the pools (50 uL + 400 uL diluent = 9x)
+pool_calibrator_diluent: "50:50 PAPP buffer:plasma"
+# Back-calculation factor of a pooled well = pre-dilution x pooling factor / calibrator dilution
+# (pilot: apical 100 x 9 / 9 = 100, basal 1 x 9 / 9 = 1). It replaces dil_apical / dil_basal for pooled wells.
+# Steps after extraction (elution, dry-down, reconstitution) are the same for pools and calibrators and are not part of the factor.
+
 # ---- run checks ---------------------------------------------------------------------------
 istd_name: TG_463_IS
 istd_low: 0.5                # internal standard area limits, fraction of the run median

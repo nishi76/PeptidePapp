@@ -3,7 +3,7 @@
 
 .pp_version <- function() {
   v <- tryCatch(as.character(utils::packageVersion("PeptidePapp")), error = function(e) NA_character_)
-  if (is.na(v)) "0.1.0" else v
+  if (is.na(v)) "1.0.0" else v
 }
 
 #' Credit, disclosure and citation for PeptidePapp

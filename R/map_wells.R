@@ -7,6 +7,10 @@
 #' The LSN in the Custom ID identifies the peptide through the Final Protocol sheet, and the plate
 #' map gives the side (apical / basal) of the well. A re-injection (suffix "_reinj") belongs to the
 #' same well as the original injection.
+#' Pooled injections: when `settings$pool_plan_tbl` holds a pool plan (see [read_pool_plan()]), an injection
+#' named after a pool (for example "Pool_1_A") is a SAMPLE. In the block of a peptide that was put in that pool
+#' it maps to the peptide's source well and takes the back-calculation factor of the plan as its dilution.
+#' In the block of any other peptide it is kept as crosstalk (`pool_other`), like a well of another peptide.
 #' @return list(dat = tibble, checks = tibble)
 map_injections <- function(raw, protocol, settings) {
   pep <- protocol$peptides; mf <- protocol$manifest; pm <- protocol$platemap
@@ -14,6 +18,16 @@ map_injections <- function(raw, protocol, settings) {
   nm <- d$name
   d$custom_id <- trimws(sub("[ _-]*re-?inj.*$", "", nm, ignore.case = TRUE))
   d$reinj <- grepl("re-?inj", nm, ignore.case = TRUE)
+
+  # pooled injections (named after a pool of the pool plan)
+  pp <- settings$pool_plan_tbl
+  d$pool <- NA_character_
+  if (!is.null(pp) && nrow(pp)) {
+    pkey <- toupper(clean_id(d$custom_id)); plk <- toupper(clean_id(pp$pool))
+    ip <- which(pkey %in% plk)
+    d$pool[ip] <- pp$pool[match(pkey[ip], plk)]
+  }
+  is_pool <- !is.na(d$pool)
 
   rx <- "^([0-9]+)_([0-9]+)_([0-9.]+)_Plate[[:space:]]*([0-9]+)_([0-9]+)([A-Ha-h])$"
   # relaxed pattern: any text between the group number and the dose time (a damaged LSN field, for example)
@@ -27,6 +41,7 @@ map_injections <- function(raw, protocol, settings) {
     toupper(nm) %in% c("MB/IS", "ZERO") ~ "MB/IS",
     grepl("^(blank|CB)|_CB[0-9]*$", nm, ignore.case = TRUE) ~ "BLANK",
     grepl("calib|standard", d$type, ignore.case = TRUE) | grepl("^Mix[0-9]+_(CAL|S)[ _]?[0-9]+", nm, ignore.case = TRUE) ~ "STD",
+    is_pool ~ "SAMPLE",
     looks_sample ~ "SAMPLE",
     TRUE ~ "OTHER")
 
@@ -49,12 +64,29 @@ map_injections <- function(raw, protocol, settings) {
   d$plate <- ifelse(!is.na(hit), mf$plate[hit], ifelse(parsed, pl2, NA_integer_))
   d$well  <- ifelse(!is.na(hit), mf$well[hit], ifelse(parsed, wl2, NA_character_))
   d$in_manifest <- !is.na(hit)
+  d$pool_other <- FALSE
+  pjj <- rep(NA_integer_, nrow(d)); mem <- rep(FALSE, nrow(d))
+  if (any(is_pool)) {                 # pooled injection -> source well of this peptide in that pool
+    akey <- function(x) toupper(clean_id(x))           # peptide names may carry invisible characters (zero-width spaces)
+    pjj <- match(paste(d$pool, akey(d$analyte)), paste(pp$pool, akey(pp$analyte)))
+    mem <- is_pool & !is.na(pjj)
+    plsn <- pep$lsn[dplyr::coalesce(match(d$analyte, pep$analyte), match(akey(d$analyte), akey(pep$analyte)))]
+    d$lsn[mem] <- dplyr::coalesce(plsn[mem], pp$lsn[pjj[mem]])
+    d$plate[mem] <- pp$plate[pjj[mem]]; d$well[mem] <- pp$well[pjj[mem]]
+    mh <- match(paste(d$plate, d$well), paste(mf$plate, mf$well))
+    d$custom_id[mem] <- ifelse(is.na(mh[mem]), paste0(d$pool[mem], ":", d$analyte[mem]), mf$custom_id[mh[mem]])
+    d$in_manifest[mem] <- !is.na(mh[mem])
+    oth <- is_pool & !mem
+    d$pool_other[oth] <- TRUE
+    d$lsn[oth] <- NA; d$plate[oth] <- NA; d$well[oth] <- NA
+  }
   not_s <- d$cls != "SAMPLE"
   d$lsn[not_s] <- NA; d$plate[not_s] <- NA; d$well[not_s] <- NA
   d$well_row <- ifelse(is.na(d$well), NA_character_, sub("^[0-9]+", "", d$well))
   d$well_col <- ifelse(is.na(d$well), NA_integer_, suppressWarnings(as.integer(sub("[A-H]$", "", d$well))))
   d$owner <- pep$analyte[match(d$lsn, pep$lsn)]
   d$group <- pep$group[match(d$owner, pep$analyte)]
+  if (any(d$pool_other)) d$owner[d$pool_other] <- paste0(d$pool[d$pool_other], " (pool)")
 
   # ---- plate map: expected peptide and side of the well
   pk <- paste(d$plate, d$well); pmk <- paste(pm$plate, pm$well)
@@ -65,6 +97,11 @@ map_injections <- function(raw, protocol, settings) {
   d$side <- ifelse(d$cls == "SAMPLE", dplyr::coalesce(side_pm, side_pl), NA_character_)
   d$rep  <- ifelse(d$cls == "SAMPLE", (match(d$well_row, LETTERS) - 1) %% 4 + 1, NA_integer_)
   d$dil  <- ifelse(d$cls == "SAMPLE", ifelse(d$side %in% "APICAL", settings$dil_apical, settings$dil_basal), NA_real_)
+  if (any(mem)) {                      # pooled wells: the plan factor replaces dil_apical / dil_basal (never both)
+    d$side[mem] <- dplyr::coalesce(d$side[mem], pp$side[pjj[mem]])
+    d$dil[mem] <- pp$factor[pjj[mem]]
+  }
+  if (any(d$pool_other)) { d$side[d$pool_other] <- pp$side[match(d$pool[d$pool_other], pp$pool)]; d$dil[d$pool_other] <- NA_real_ }
 
   # ---- standards: mix, nominal amount
   d$mix <- ifelse(d$cls == "STD", sub("^Mix([0-9]+)_.*", "\\1", nm, ignore.case = TRUE), NA_character_)
@@ -83,7 +120,7 @@ map_injections <- function(raw, protocol, settings) {
   ign <- d %>% filter(cls == "OTHER") %>% distinct(name)
   if (nrow(ign)) add("Injections ignored (no rule matched)", "", paste(ign$name, collapse = ", "), "warning")
 
-  s <- d %>% filter(cls == "SAMPLE")
+  s <- d %>% filter(cls == "SAMPLE", !pool_other)
   unk <- s %>% filter(is.na(owner)) %>% distinct(custom_id)
   if (nrow(unk)) add("Sample not linked to a peptide (LSN missing from Final Protocol)", "", paste(unk$custom_id, collapse = ", "), "error")
   fx <- s %>% filter(!is.na(name_fixed)) %>% distinct(name, custom_id, name_fixed)
@@ -110,6 +147,26 @@ map_injections <- function(raw, protocol, settings) {
       add("Number of wells differs from the protocol", an, paste0(n_well, " wells, protocol lists ", n_exp), "warning")
     if (n_inj > n_well)
       add("Re-injected well", an, paste(unique(s$name[s$owner %in% an & s$analyte == an & s$reinj]), collapse = ", "), "note")
+  }
+  # pooled injections
+  if (!is.null(pp) && nrow(pp)) {
+    pl <- pooling_summary(d, pp)
+    if (pl$n_injected == 0) {
+      add("Pool plan given but no injection is named after a pool", "", paste0("expected names such as ", paste(head(unique(pp$pool), 3), collapse = ", ")), "warning")
+    } else {
+      add("Pooled injections mapped to their source wells", "",
+          paste0(pl$n_injected, " of ", pl$n_pools, " pools injected, ", sum(mem & !d$reinj), " peptide results; back-calculation factor from the pool plan: apical ",
+                 pl$factor_apical, "x, basal ", pl$factor_basal, "x (replaces dil_apical ", settings$dil_apical, " / dil_basal ", settings$dil_basal, " for pooled wells)"), "note")
+      if (length(pl$not_injected)) add("Pool in the plan without an injection", "", paste(pl$not_injected, collapse = ", "), "warning")
+      inj_p <- unique(d$pool[!is.na(d$pool)])
+      nomem <- pp %>% filter(pool %in% inj_p, !paste(pool, toupper(clean_id(analyte))) %in% paste(d$pool, toupper(clean_id(d$analyte))))
+      if (nrow(nomem)) add("Pooled peptide has no block in the raw file", "", paste(nomem$pool, nomem$analyte, collapse = ", "), "error")
+      pdif <- c(APICAL = settings$dil_apical, BASAL = settings$dil_basal)
+      bad <- pp %>% filter(is.finite(predilution), side %in% names(pdif), abs(predilution - pdif[side]) > 1e-9) %>% distinct(side, predilution)
+      for (i in seq_len(nrow(bad)))
+        add("Pool plan pre-dilution differs from the settings", "",
+            paste0(tolower(bad$side[i]), ": plan ", bad$predilution[i], "x, settings ", pdif[bad$side[i]], "x. The plan value is used for pooled wells."), "warning")
+    }
   }
   miss_pep <- setdiff(pep$analyte, d$analyte)
   if (length(miss_pep)) add("Peptide in the protocol has no block in the raw file", "", paste(miss_pep, collapse = ", "), "error")

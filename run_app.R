@@ -3,6 +3,11 @@
 #
 #   source("run_app.R")                       # asks for the two files in a dialog or at the prompt
 #   Rscript run_app.R raw.txt protocol.xlsx   # or give the two files on the command line
+#   Rscript run_app.R raw.txt protocol.xlsx --pool-plan=JC_82026_pooling_plan.xlsx   # pooled samples
+#
+# Pooled samples: make the plan first with run_pooling.R (Mix1/Mix2 split and Pool_<plate>_<row> pools),
+# inject the pools under those names, then give the plan here. Each pooled result is mapped back to its
+# source well and multiplied by the plan's back-calculation factor (it replaces dil_apical / dil_basal).
 #
 # What you provide
 #   1. the measured-compound file (Chromeleon peak table: txt, csv or xlsx)
@@ -42,6 +47,9 @@ pp_banner()
 
 ## ---- ask for the inputs ------------------------------------------------------------------------
 args <- commandArgs(TRUE)
+pool_arg <- grep("^--pool-plan=", args, value = TRUE)
+args <- args[!grepl("^--pool-plan=", args)]
+pool_plan <- if (length(pool_arg)) sub("^--pool-plan=", "", pool_arg[1]) else NULL
 interactive_ok <- interactive()
 
 ask_file <- function(prompt, filetypes) {
@@ -65,6 +73,13 @@ ask_choice <- function(prompt, choices, default = 1) {
 
 raw_file <- if (length(args) >= 1) args[1] else ask_file("Step 1 of 2: select the measured-compound file (txt, csv or xlsx)", "raw")
 protocol_file <- if (length(args) >= 2) args[2] else ask_file("Step 2 of 2: select the protocol workbook (xlsx)", "protocol")
+
+## optional pooling plan (written by run_pooling.R): from --pool-plan=, the settings, or asked here
+if (is.null(pool_plan) && interactive_ok && length(args) < 3) {
+  cat("\nOptional: the pooling plan (xlsx from run_pooling.R) if the wells were pooled before injection.\n")
+  a <- trimws(gsub("^['\"]|['\"]$", "", readline("  path of the pooling plan (Enter if the samples were not pooled): ")))
+  if (nzchar(a)) { if (!file.exists(a)) stop("File not found: ", a); pool_plan <- normalizePath(a) }
+}
 
 ## optional PRM raw files (Thermo .raw): from the command line (4th argument on) or asked here
 ev_files <- NULL
@@ -115,4 +130,4 @@ if (interactive_ok && length(args) < 3) {
 if (!is.null(ev_files) && !exists("out_dir")) out_dir <- NULL
 
 res <- do.call(run_pipeline, c(list(raw_file = raw_file, protocol_file = protocol_file, out_dir = out_dir,
-                                    settings_file = settings_file, evidence_files = ev_files), ov))
+                                    settings_file = settings_file, evidence_files = ev_files, pool_plan = pool_plan), ov))

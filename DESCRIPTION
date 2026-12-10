@@ -2,7 +2,7 @@ Package: PeptidePapp
 Type: Package
 Title: Peptide Permeability (Papp) Data Analysis from LC-MS/MS Peak
         Areas
-Version: 0.1.0
+Version: 1.0.0
 Authors@R: person("Nishikant", "Wase", email = "nishikant.wase@gmail.com", role = c("aut", "cre", "cph"),
     comment = c(ORCID = "0000-0002-8955-3300"))
 Description: Reads a Chromeleon peak table (one block per peptide) and a client protocol
@@ -10,17 +10,20 @@ Description: Reads a Chromeleon peak table (one block per peptide) and a client 
     calibration curves, quantifies the wells and calculates apparent permeability (Papp)
     on a peak-area and a concentration basis. Writes a workbook with one sheet per peptide
     (data, calibration curve and internal standard plot), a summary workbook and a Word report.
+    Optional sample pooling: splits the peptides into two calibration mixes by +4 precursor m/z,
+    plans one pool per mix and plate row, writes the bench worksheet, and maps the pooled
+    injections back to their source wells with the plan's back-calculation factor.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.1)
 Imports: dplyr, tidyr, ggplot2, ggpubr, ggrepel, readxl, openxlsx,
         yaml, officer, flextable, scales, tibble
-Suggests: ragg, rawrr, knitr, rmarkdown, BiocStyle
+Suggests: ragg, rawrr, knitr, rmarkdown, BiocStyle, testthat (>= 3.0.0)
+Config/testthat/edition: 3
 VignetteBuilder: knitr
 AdditionalRepositories: https://bioconductor.org/packages/release/bioc
 BugReports: mailto:nishikant.wase@gmail.com
 NeedsCompilation: no
-Packaged: 2026-11-21 12:19:10 UTC; root
 Author: Nishikant Wase [aut, cre, cph]
     (<https://orcid.org/0000-0002-8955-3300>)
 Maintainer: Nishikant Wase <nishikant.wase@gmail.com>

@@ -35,7 +35,7 @@ The assay design the package assumes is a 96-well format with one peptide per pl
 ```{r install, eval = FALSE}
 install.packages("BiocManager")
 BiocManager::install(c("rawrr"))            # only for the optional PRM evidence
-install.packages("PeptidePapp_0.1.0.tar.gz", repos = NULL, type = "source")
+install.packages("PeptidePapp_1.0.0.tar.gz", repos = NULL, type = "source")
 ```
 
 The hard dependencies are dplyr, tidyr, ggplot2, ggpubr, ggrepel, readxl, openxlsx, yaml, officer, flextable, scales and tibble. The Word report uses officer and flextable only, so neither Pandoc nor rmarkdown is needed to run an analysis.
@@ -168,6 +168,21 @@ Switch off one standard for one peptide with `excluded_points.csv` next to the r
 analyte,inj_no,sample_name,reason
 AMY5284,71,,Carry-over from previous injection
 ```
+
+# Pooled samples
+
+New in 1.0.0. `run_pooling()` (or `run_pooling.R`) splits the peptides into two calibration mixes by +4 precursor
+m/z and plans one pool per mix and plate row. Pass the plan to the analysis with `pool_plan`:
+
+```{r pooled, eval = FALSE}
+plan <- run_pooling("Protocol_JC_82026.xlsx")
+res <- run_pipeline("pooled_raw.txt", "Protocol_JC_82026.xlsx", pool_plan = plan$file)
+```
+
+Injections named after a pool are mapped back to the source well of each peptide in the pool, and the result is
+multiplied by the plan's back-calculation factor, pre-dilution x pooling factor / calibrator dilution. That factor
+replaces `dil_apical` and `dil_basal` for pooled wells. The summary workbook gets a Pooling sheet and the report a
+Pooled samples section.
 
 # Optional PRM evidence
 

@@ -194,9 +194,28 @@ write_report <- function(file, papp, curves, curve_tbl, protocol, dat, checks, i
              100 * settings$tol_std, "% of nominal (+/-", 100 * settings$tol_lloq, "% at the lowest standard). A failing standard was dropped when at least ", settings$min_levels,
              " levels and ", 100 * settings$min_frac, "% of the standards remained; replicate standards of one level had to agree within ", 100 * (settings$tol_cv %||% NA_real_), "% CV. Wells were back-calculated with the curve of their peptide and multiplied by the dilution factor (apical ",
              P$dil_apical, "x, basal ", P$dil_basal, "x). Wells below the lowest standard were flagged BLQ and left out of Papp."))
+  if (isTRUE(P$pooled)) {
+    H2("Pooled samples")
+    pl <- P$pooling
+    PAR(paste0("To cut the number of injections, wells were pooled before extraction. Each pool holds one well of every peptide of one calibration mix from one plate row (for example Pool_1_A holds the Mix1 peptides of row A), so every peptide in a pool comes from exactly one well. ",
+               pl$n_pools, " pools of ", pl$wells_per_pool, " wells were planned and ", pl$n_injected, " were injected. Peptides with precursors too close to separate were put in different mixes, so they were never pooled together."))
+    PAR(paste0("The calibrators were diluted ", pl$calibrator_dilution, " times in step with the pools and entered at their undiluted nominal values, so the pooling dilution cancels on the curve. ",
+               "Each pooled result is multiplied by the back-calculation factor of its well, which is the pre-dilution times the pooling factor divided by the calibrator dilution: apical ", pl$factor_apical,
+               "x, basal ", pl$factor_basal, "x. The apical pre-dilution is part of that factor and is not applied a second time. The LLOQ of a pooled well is the curve LLOQ times the same factor."))
+    pt <- pooling_tables(papp, dat, curves)
+    lq <- pt$wells %>% group_by(Peptide, Side) %>% summarise(Factor = paste(unique(signif(Factor, 4)), collapse = " / "),
+                                                             `Curve LLOQ (nM)` = fmt_num(first(`Curve LLOQ (nM)`)),
+                                                             `Well LLOQ (nM)` = fmt_num(first(`Well-equivalent LLOQ (nM)`)), .groups = "drop")
+    if (nrow(lq)) { TAB(lq, size = 8, width = 5); CAP("Table 4a. Back-calculation factor and well-equivalent LLOQ of the pooled wells.") }
+    if (nrow(pt$crosstalk)) PAR(paste0(nrow(pt$crosstalk), " peaks were found for peptides in pools where they were not placed (crosstalk); they are listed on the Pooling sheet of the summary workbook."))
+  }
   H2("How Papp is calculated")
   ex_frac <- 0.005; ex_papp <- ex_frac * P$Va / (P$t_s * P$area) * 1e6
   PAR(paste0("Papp (apparent permeability) describes how fast a peptide crosses the cell monolayer. It is worked out for each pair of wells, with apical well n paired with basal well n (A with E, B with F, C with G and D with H), and the four pairs of a peptide are then combined."))
+  if (isTRUE(P$pooled)) {
+    PAR(paste0("Step 1. Each pooled injection is converted with the calibration curve of each peptide in the pool, and the result is multiplied by the back-calculation factor of the well it came from (apical ",
+               P$dil_apical, "x, basal ", P$dil_basal, "x), as described under Pooled samples."))
+  } else
   PAR(paste0("Step 1. Each well is converted with the calibration curve of its own peptide. The apical samples were diluted ", P$dil_apical, " times before injection, so the apical result is multiplied by ", P$dil_apical,
              if (isTRUE(P$dil_basal == 1)) ". The basal samples were not diluted, so they keep their value." else paste0(". The basal samples were diluted ", P$dil_basal, " times, so the basal result is multiplied by ", P$dil_basal, ".")))
   PAR(paste0("Step 2. The report works out what share of the peptide ended up on the basal side. On the peak-area basis this is the basal amount divided by the total found in both wells. The basal amount is the response times the basal volume (",

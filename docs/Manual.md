@@ -1,6 +1,6 @@
 ---
 title: "PeptidePapp User Manual"
-subtitle: "Version 0.1.0"
+subtitle: "Version 1.0.0"
 author: "Nishikant Wase, PhD"
 ---
 
@@ -252,7 +252,57 @@ Windows uses the installed .NET Framework. Linux and macOS also need Mono. The r
 
 **Limits.** The module reads whatever scan filter the method used; PRM targets are found by precursor m/z, not by the filter text. Fragments are labelled by observed m/z. Sequence-based b and y annotation is not included. If a PRM scan holds profile data only, peaks are picked as local maxima.
 
-# 11. Notes on scope
+# 11. Pooled samples (optional)
+
+Pooling cuts the injections of a run. Wells of different peptides are combined before extraction, one well per peptide in each pool, and the analysis maps every pooled result back to its source well.
+
+## 11.1 Planning the pools
+
+Run `source("run_pooling.R")` or `Rscript run_pooling.R protocol.xlsx [output_folder]`. It reads the Final Protocol, Compound List, Manifest and Plate Map sheets and:
+
+- computes the +4 precursor m/z of each peptide, (MW + 4 x 1.007276) / 4, from the protocol molecular weight;
+- splits the peptides into Mix1 and Mix2 so that no two peptides in one mix are closer than `pool_tol_mz` (2 m/z by default). With `pool_shift_da: 15.995` it also keeps pairs that differ by one oxidation apart;
+- plans one pool per mix per plate row: `Pool_<plate>_<row>`, rows A to D apical and E to H basal;
+- writes `<study>_pooling/<study>_pooling_plan.xlsx` with the sheets Bench_Worksheet (one row per well, with tube, volume and initials columns), Pool_Summary, Calibrator_Prep, Mix_Assignment, Conflicts, Results_Template and Notes.
+
+The pilot plan: 50 uL of each well (apical after the 100x pre-dilution, basal neat) gives a 450 uL pool of 9 wells, extracted whole in 2 x 225 uL loads. Each calibrator level is 50 uL of mix plus 400 uL of 50:50 PAPP buffer:plasma (9x), with the curve entered at the undiluted nominal values.
+
+## 11.2 Analysing a pooled run
+
+Name each pool injection after its pool (for example `Pool_1_A`; a `_reinj` suffix works as for wells) and the calibrators `Mix1_CAL1` ... `Mix2_CAL10`. Then run `Rscript run_app.R raw.txt protocol.xlsx --pool-plan=<study>_pooling_plan.xlsx`, give the plan when `run_app.R` asks, set `pool_plan` in settings.yml, or call `run_pipeline(..., pool_plan = "plan.xlsx")`.
+
+In each peptide block, a pool injection that holds that peptide is mapped to the peptide's source plate and well and becomes an assay well. Its result is multiplied by the back-calculation factor of the plan:
+
+    factor = pre-dilution x pooling factor / calibrator dilution
+
+For the pilot plan that is 100 x 9 / 9 = 100 for apical wells and 1 x 9 / 9 = 1 for basal wells. The factor replaces `dil_apical` and `dil_basal` for pooled wells, so the apical pre-dilution is applied once. A run check warns when the plan pre-dilution differs from the settings; the plan value is used. Steps after extraction (elution, dry-down, reconstitution) are the same for pools and calibrators and are not part of the factor.
+
+A peak of a peptide in a pool it was not placed in is kept as crosstalk, like a well of another peptide. The area-basis Papp is unaffected by pooling, because the common pooling factor cancels in Rb*Vb / (Rb*Vb + Ra*Va).
+
+## 11.3 Pooled outputs
+
+- Summary workbook: a Pooling sheet with pool, peptide, side, plate, well, factor, pool concentration, well concentration, curve LLOQ, well-equivalent LLOQ (curve LLOQ x factor) and flag, and a crosstalk table. The Notes sheet explains the factor.
+- By-compound workbook: the DIL column shows the factor applied, and the comment names the pool.
+- Results in the client layout: the comment reads "pooled in Pool_1_A, pool result x 100".
+- Report: a Pooled samples section with the well-equivalent LLOQ table.
+- `pooled_wells.csv` and, when present, `pool_crosstalk.csv`.
+
+## 11.4 Pooling settings
+
+| setting | default | meaning |
+|---|---|---|
+| `pool_plan` | empty | path of the pooling plan for the analysis |
+| `pool_charge` | 4 | precursor charge used to compare peptides |
+| `pool_tol_mz` | 2 | peptides closer than this go to different mixes |
+| `pool_shift_da` | 15.995 | also split pairs that differ by this mass; empty to skip |
+| `pool_vol_apical_uL`, `pool_vol_basal_uL` | 50 | volume of each well added to its pool |
+| `pool_extract_uL` | empty | pool volume extracted; empty means the whole pool |
+| `pool_n_loads` | 2 | loads used to extract it |
+| `pool_calibrator_uL` | 50 | calibrator volume per level |
+| `pool_calibrator_dilution` | 9 | calibrator dilution matching the pools |
+| `pool_calibrator_diluent` | 50:50 PAPP buffer:plasma | written on the Calibrator_Prep sheet |
+
+# 12. Notes on scope
 
 - The package analyzes plates 1 and 2 of one study at a time.
 - One internal standard is assumed for all peptides.
@@ -280,7 +330,7 @@ A sample name can pick up characters that are not part of the Custom ID (a "?" f
 
 **Citation.** If this software contributes to work you publish, please cite it as:
 
-> Wase N (2026). PeptidePapp: Peptide Permeability (Papp) Data Analysis from LC-MS/MS Peak Areas. R package version 0.1.0.
+> Wase N (2026). PeptidePapp: Peptide Permeability (Papp) Data Analysis from LC-MS/MS Peak Areas. R package version 1.0.0.
 
 In R, `citation("PeptidePapp")` prints the entry and `peptidepapp_about()` prints the author, disclosure and citation notice. The same notice appears in the console when `run_app.R` starts.
 

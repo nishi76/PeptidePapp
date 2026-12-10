@@ -1,6 +1,6 @@
 # Summary workbook ---------------------------------------------------------------------------------
 # Sheets: Summary (one row per peptide), Replicates (4 apical and 4 basal wells per peptide with
-# dilutions, mean, SD, %CV and Papp), Calibration, Standards, Run checks, Well map, Notes.
+# dilutions, mean, SD, %CV and Papp), Calibration, Standards, Run checks, Well map, Pooling (pooled runs only), Notes.
 
 papp_formula_text <- function(P, settings) {
   c(sprintf("Area basis: fraction transported = Rb*Vb / (Rb*Vb + Ra*Va); Papp = fraction * Va / (t * A)"),
@@ -8,7 +8,9 @@ papp_formula_text <- function(P, settings) {
     "R = analyte / internal standard peak-area ratio multiplied by the dilution factor; C = back-calculated concentration multiplied by the dilution factor.",
     sprintf("Va = %s mL (apical), Vb = %s mL (basal), t = %s s (%s min), A = %s cm2, C0 = %s nM (%s uM nominal dose, mode '%s').",
             P$Va, P$Vb, P$t_s, settings$incubation_min, P$area, P$C0_nominal_nM, P$dose_uM, settings$c0_mode),
-    sprintf("Dilution factors: apical %sx, basal %sx. Apical well n is paired with basal well n (A-E, B-F, C-G, D-H).", P$dil_apical, P$dil_basal),
+    sprintf("Dilution factors: apical %sx, basal %sx%s. Apical well n is paired with basal well n (A-E, B-F, C-G, D-H).", P$dil_apical, P$dil_basal,
+            if (isTRUE(P$pooled)) " (back-calculation factors of the pool plan)" else ""),
+    pooling_text(P$pooling),
     sprintf("Wells with flag matching '%s' are left out of the Papp calculation. Papp is reported in 1e-6 cm/s.", settings$drop_flags))
 }
 
@@ -157,6 +159,24 @@ write_summary_workbook <- function(papp, curves, curve_tbl, protocol, dat, check
     addStyle(wb, "PRM evidence", createStyle(numFmt = "0.00"), rows = 2:(nrow(ev) + 1), cols = c(9, 10), gridExpand = TRUE)
     addStyle(wb, "PRM evidence", createStyle(numFmt = "0.000"), rows = 2:(nrow(ev) + 1), cols = 15, gridExpand = TRUE)
     freezePane(wb, "PRM evidence", firstActiveRow = 2, firstActiveCol = 2)
+  }
+
+  ## ---- Pooling (only when the samples were pooled)
+  if (isTRUE(P$pooled)) {
+    pt <- pooling_tables(papp, dat, curves)
+    addWorksheet(wb, "Pooling")
+    writeData(wb, "Pooling", "Pooled samples: pool result x factor = well result", startRow = 1); addStyle(wb, "Pooling", st_t, rows = 1, cols = 1)
+    tx <- pooling_text(P$pooling)
+    for (i in seq_along(tx)) writeData(wb, "Pooling", tx[i], startRow = 1 + i, colNames = FALSE)
+    r0 <- length(tx) + 3
+    writeData(wb, "Pooling", pt$wells, startRow = r0, headerStyle = st_h)
+    if (nrow(pt$wells)) addStyle(wb, "Pooling", createStyle(numFmt = "0.000"), rows = r0 + seq_len(nrow(pt$wells)), cols = c(7, 8, 9, 10), gridExpand = TRUE)
+    r1 <- r0 + nrow(pt$wells) + 3
+    writeData(wb, "Pooling", "Crosstalk: peaks of a peptide in a pool where it was not placed", startRow = r1); addStyle(wb, "Pooling", st_t, rows = r1, cols = 1)
+    if (nrow(pt$crosstalk)) writeData(wb, "Pooling", pt$crosstalk, startRow = r1 + 1, headerStyle = st_h)
+    else writeData(wb, "Pooling", "None: no peptide gave a peak in a pool it was not placed in.", startRow = r1 + 1)
+    setColWidths(wb, "Pooling", cols = 1:11, widths = c(12, 12, 9, 7, 7, 8, 14, 14, 14, 18, 16))
+    freezePane(wb, "Pooling", firstActiveRow = r0 + 1)
   }
 
   ## ---- Notes

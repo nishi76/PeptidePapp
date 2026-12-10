@@ -38,6 +38,12 @@ The by-compound workbook goes to the client. Read the **Notes** sheet of the sum
 
 After the two input files, `run_app.R` asks for Thermo .raw files with the PRM acquisitions. Select them, or Cancel to skip. One-time set-up: `BiocManager::install("rawrr")`, then `rawrr::installRawFileReaderDLLs()` and `rawrr::installRawrrExe()`. The result is `<study>_PRM_evidence.pdf` (trace and MS2 spectrum for every peptide), a PRM evidence sheet in the summary workbook, and the figures on the compound sheets. File names containing "std" or "cal" are treated as standards; see the Manual, section 10.
 
+# Optional: pooled samples
+
+1. Before the bench work, run `Rscript run_pooling.R protocol.xlsx`. It splits the peptides into Mix1 and Mix2 by +4 precursor m/z and writes `<study>_pooling_plan.xlsx`, with a bench worksheet of which wells go into which pool.
+2. Inject each pool under its pool name (for example `Pool_1_A`).
+3. Run `Rscript run_app.R raw.txt protocol.xlsx --pool-plan=<study>_pooling_plan.xlsx`, or give the plan when the app asks. Pooled results are mapped back to their wells and multiplied by the plan's back-calculation factor (pilot: apical 100x, basal 1x). See Manual section 11.
+
 # The three decisions that matter most
 
 - **Response.** Use `ratio` when the internal standard is stable. Switch to `area` when it is not. The Run quality plot and the internal standard plot on each compound sheet show which case you are in.

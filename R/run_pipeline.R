@@ -6,10 +6,18 @@
 #' @param out_dir output folder (created)
 #' @param settings_file optional YAML with settings (see inst/extdata/settings.yml)
 #' @param evidence_files optional Thermo .raw files with the PRM acquisitions; adds the PRM trace, MS2 spectrum and evidence PDF
+#' @param pool_plan optional pooling plan (the xlsx written by run_pooling(), or its bench table). When given, injections
+#'   named after a pool (Pool_1_A ...) are mapped back to the source well of every peptide in the pool and multiplied by
+#'   the plan's back-calculation factor, which replaces dil_apical and dil_basal for those wells. Also read from
+#'   settings key pool_plan.
 #' @param ... settings overrides, e.g. response = "area", model = "bilinear", weighting = "1/x"
 #' @return invisible list with all result tables and the paths of the files written
-run_pipeline <- function(raw_file, protocol_file, out_dir = NULL, settings_file = NULL, evidence_files = NULL, ...) {
+run_pipeline <- function(raw_file, protocol_file, out_dir = NULL, settings_file = NULL, evidence_files = NULL, pool_plan = NULL, ...) {
   s <- load_settings(settings_file, ...)
+  pool_src <- pool_plan %||% s$pool_plan
+  if (is.character(pool_src) && (!nzchar(pool_src) || is.na(pool_src))) pool_src <- NULL
+  pp <- if (!is.null(pool_src)) read_pool_plan(pool_src) else NULL
+  s$pool_plan_tbl <- pp
   study <- s$study_id %||% guess_study_id(protocol_file, raw_file)
   if (is.null(out_dir)) out_dir <- paste0(study, "_output")
   dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
@@ -19,6 +27,7 @@ run_pipeline <- function(raw_file, protocol_file, out_dir = NULL, settings_file 
     s$exclude_file <- if (file.exists(alt)) alt else NA_character_
   }
 
+  if (!is.null(pp)) pp_msg("   pooling plan: ", length(unique(pp$pool)), " pools, ", nrow(pp), " wells")
   pp_msg("1/7 reading files")
   raw <- read_raw_peaks(raw_file)
   s$conc_unit <- raw$unit
@@ -26,6 +35,9 @@ run_pipeline <- function(raw_file, protocol_file, out_dir = NULL, settings_file 
 
   pp_msg("2/7 mapping injections to wells and peptides")
   mp <- map_injections(raw$data, prot, s)
+  s$pooling <- pooling_summary(mp$dat, pp)
+  if (isTRUE(s$pooling$used)) pp_msg("   pooled run: ", s$pooling$n_injected, " of ", s$pooling$n_pools, " pools injected, factors apical ",
+                                     s$pooling$factor_apical, "x, basal ", s$pooling$factor_basal, "x")
   dat <- prepare_responses(mp$dat, s)
   ex <- apply_exclusions(dat, s$exclude_file); dat <- ex$dat
 
@@ -66,6 +78,9 @@ run_pipeline <- function(raw_file, protocol_file, out_dir = NULL, settings_file 
   utils::write.csv(papp$summary, out("papp_summary.csv"), row.names = FALSE)
   utils::write.csv(curve_tbl, out("curve_summary.csv"), row.names = FALSE)
   utils::write.csv(checks, out("checks.csv"), row.names = FALSE)
+  if (isTRUE(s$pooling$used)) { pt <- pooling_tables(papp, dat, curves)
+    utils::write.csv(pt$wells, out("pooled_wells.csv"), row.names = FALSE)
+    if (nrow(pt$crosstalk)) utils::write.csv(pt$crosstalk, out("pool_crosstalk.csv"), row.names = FALSE) }
   save_png(plot_papp_bar(papp, s), file.path(plot_dir, "papp_summary.png"), 6, 4.5)
   save_png(plot_calibration_grid(curves, s, "curve"), file.path(plot_dir, "calibration_curves.png"), 10, 7)
   save_png(plot_istd(istd, s), file.path(plot_dir, "istd_signal.png"), 9, 4)
