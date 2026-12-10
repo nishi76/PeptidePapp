@@ -1,0 +1,71 @@
+---
+title: "PeptidePapp Quick Start"
+subtitle: "Peptide permeability (Papp) analysis from an LC-MS/MS peak table"
+author: "Nishikant Wase, PhD"
+---
+
+# What you need
+
+Two files. Nothing else is required.
+
+1. **Measured-compound file.** The Chromeleon peak table with one block per peptide (txt, csv or xlsx). Each block starts at a cell that reads `Inj.`.
+2. **Protocol workbook.** The client's Protocol Alternative xlsx with the sheets `Final Protocol`, `Plate Map` and `Manifest Concentration`.
+
+R 4.1 or later with these packages: dplyr, tidyr, ggplot2, ggpubr, ggrepel, readxl, openxlsx, yaml, officer, flextable, scales, tibble. `run_app.R` offers to install any that are missing.
+
+# Run it in five steps
+
+1. Unzip `PeptidePapp.zip` to any folder.
+2. Open R or RStudio and set the working directory to the `PeptidePapp` folder.
+3. Run `source("run_app.R")`.
+4. Pick the two files in the dialogs. Press Enter at each option to keep the default, or type a number to change it. The options are the curve response (ratio or peak area only), the model (auto, linear, quadratic, bilinear), the weighting (1/x², 1/x, none), the headline Papp basis, the acceptance limits and the output folder.
+5. Open the files in `<study>_output/`.
+
+Without a dialog, from a terminal: `Rscript run_app.R raw.txt protocol.xlsx my_output_folder`. This run uses the settings in `settings.yml` (or the defaults) and asks nothing.
+
+# What you get
+
+| File | Contents |
+|---|---|
+| `<study>_by_compound.xlsx` | One sheet per peptide: RB, MB, MB/IS, blanks, calibration standards and the peptide's own apical and basal wells. The calibration curve, the bias plot and the internal standard plot sit to the right of the data. |
+| `<study>_Papp_summary.xlsx` | Summary, Replicates (4 apical and 4 basal wells with dilution, mean, SD, %CV and Papp), Calibration, Standards, Run checks, Well map and Notes. |
+| `<study>_results_format.xlsx` | The Manifest layout with one row per well: DIL, Concentrations (nM) in yellow (dilution corrected), Avg, SD, %CV on the first row of each peptide and side, and Comments (NOT_FOUND wells read "need reinjection/reextraction"). |
+| `<study>_report.docx` | Standardized report: summary, methods, calibration, replicate results, run quality, notes. |
+
+The by-compound workbook goes to the client. Read the **Notes** sheet of the summary workbook first; it lists every warning the analysis raised.
+
+# Optional: peak and MS2 evidence from Thermo raw files
+
+After the two input files, `run_app.R` asks for Thermo .raw files with the PRM acquisitions. Select them, or Cancel to skip. One-time set-up: `BiocManager::install("rawrr")`, then `rawrr::installRawFileReaderDLLs()` and `rawrr::installRawrrExe()`. The result is `<study>_PRM_evidence.pdf` (trace and MS2 spectrum for every peptide), a PRM evidence sheet in the summary workbook, and the figures on the compound sheets. File names containing "std" or "cal" are treated as standards; see the Manual, section 10.
+
+# The three decisions that matter most
+
+- **Response.** Use `ratio` when the internal standard is stable. Switch to `area` when it is not. The Run quality plot and the internal standard plot on each compound sheet show which case you are in.
+- **Model and weighting.** `auto` with 1/x² is the default. Use `bilinear` when the top of the curve flattens.
+- **Failed curves.** A curve that fails acceptance still produces numbers, flagged `CURVE_FAIL`. Fix the curve, or exclude single standards (next section), before you report values.
+
+# Switching off one standard for one peptide
+
+Create `excluded_points.csv` next to the raw file:
+
+```
+analyte,inj_no,sample_name,reason
+AMY5284,71,,Carry-over from previous injection
+```
+
+Use `inj_no` when a standard name appears twice. The standard stays in the plots as a red cross and leaves the fit. Chromeleon is not touched, so other peptides keep their points.
+
+# If something looks wrong
+
+| Message or symptom | Do this |
+|---|---|
+| "Sample not linked to a peptide" | The LSN in the sample name is missing from `Final Protocol`. Check the protocol sheet. |
+| "LSN peptide differs from the plate-map peptide" | The plate map and the manifest disagree for that well. Ask the client which is right. |
+| "No Papp result" for a peptide | Basal wells are below the LLOQ or the curve failed. See the Summary sheet column `Papp upper limit`. |
+| Report not written | Run `install.packages(c("officer","flextable"))` and rerun. The workbooks are written regardless. |
+
+The full reference is in `Manual.pdf` or `Manual.md` in the same folder.
+
+# About this tool
+
+PeptidePapp is an independent personal project by Nishikant Wase, PhD (ORCID 0000-0002-8955-3300), Research Scientist at Thermo Fisher Scientific. It is not a Thermo Fisher Scientific product, and it was not supplied, reviewed, endorsed or approved by Thermo Fisher Scientific or any other company. Research use only. MIT license, Copyright (c) 2026 Nishikant Wase. In R, `peptidepapp_about()` prints the notice and `citation("PeptidePapp")` prints the citation.

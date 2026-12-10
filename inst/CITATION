@@ -1,0 +1,7 @@
+bibentry("Manual",
+  title    = "PeptidePapp: Peptide Permeability (Papp) Data Analysis from LC-MS/MS Peak Areas",
+  author   = person("Nishikant", "Wase", comment = c(ORCID = "0000-0002-8955-3300")),
+  year     = "2026",
+  note     = "R package version 0.1.0",
+  textVersion = "Wase N (2026). PeptidePapp: Peptide Permeability (Papp) Data Analysis from LC-MS/MS Peak Areas. R package version 0.1.0."
+)

@@ -1,0 +1,183 @@
+# Fill in what applies. Cell and assay items below are as provided by the client. Any blank item appears as "TBD" in the report.
+# Values that the script already knows (volumes, times, dilutions, regression,
+# acceptance limits, calibration levels, mix composition) are written into the
+# report automatically and do not need to be entered here.
+#
+# This version describes the nanoflow set-up (Vanquish Neo with Orbitrap Exploris 240, Oasis HLB extraction).
+# Source files: LC_Method.pdf, MS_Method.pdf (sequence TMS03_1AQED2_JC_82726_Set1) and
+# protocol_for_nanoflow_peptide_Permeability.docx.
+# The earlier UPLC / protein-crash values are kept at the bottom of this file as comments.
+
+study:
+  title: ""
+  study_id: "JC_82726"
+  notebook_ref: ""
+  analyst: "Nishikant Wase"
+  client: "Eli Lilly"
+  sample_receipt_date: ""
+  sample_storage: "Cryo"
+  assay_date: ""
+  lcms_run_dates: ""         # used only when the export has no sequence details
+  sequence_name: "TMS03_1AQED2_JC_82726_Set1"
+
+report:                    # cover page and approval page of the Word report
+  company: "Thermo Fisher Scientific"
+  title: "Peptide Permeability Assay (Papp) by LC-MS/MS"
+  report_number: ""        # for example the LCMSK report number
+  logo_file: "logo.png"    # image in inst/extdata or a full path (png or jpg); empty prints the company name
+  logo_width_in: 2.2
+  lab_lines:
+    - "PPD Laboratory Services Bioanalytical Lab"
+    - "8700 Quioccasin Road"
+    - "Henrico, Virginia  23229"
+    - "804.359.1900"
+  signatories:             # one row per person in the approval table; names and titles are filled in by hand
+    - name: "[Name]"
+      role: ["[Title]"]
+    - name: "[Name]"
+      role: ["[Title]"]
+    - name: "[Name]"
+      role: ["[Title]"]
+    - name: "[Name]"
+      role: ["[Title]"]
+
+cells:
+  model: ""              # monolayer or membrane system used; blank prints a placeholder in the Background
+#  passage: ""
+#  days_in_culture: ""
+#  insert_format: ""      # plate and insert type
+#  integrity_check: ""    # for example TEER criterion or paracellular marker result
+
+assay:
+  direction: "apical to basolateral"
+  transport_buffer: "HBSS with 0.5% ovalbumin (OVA)"
+#  dosing_solvent: ""     # solvent and final percentage
+  temperature_C: ""
+  shaking: ""            # for example 60 rpm, or none
+
+standards:
+  mix_procedure: "For each calibration mixture, 25 uL of each 30 uM peptide stock (6 peptides) was added to 318.75 uL of blank 50:50 plasma:Papp buffer to give 1600 nM (468.75 uL final). Nine further levels were prepared by serial dilution as shown in the calibrant levels."
+  levels_nM: {Std1: 2, Std2: 4, Std3: 8, Std4: 16, Std5: 32, Std6: 64, Std7: 128, Std8: 400, Std9: 800, Std10: 1600}
+  dilution_scheme:
+    - "Std10 (1600 nM): 25 uL of each 30 uM stock into blank matrix (6 analytes: 150 uL stock + 318.75 uL matrix; 9 analytes: 225 uL stock + 243.75 uL matrix; 468.75 uL final)"
+    - "Std9 (800 nM): 250 uL Std10 + 250 uL matrix"
+    - "Std8 (400 nM): 250 uL Std9 + 250 uL matrix"
+    - "Std7 (128 nM): 160 uL Std8 + 340 uL matrix"
+    - "Std6 (64 nM): 250 uL Std7 + 250 uL matrix"
+    - "Std5 (32 nM): 250 uL Std6 + 250 uL matrix"
+    - "Std4 (16 nM): 250 uL Std5 + 250 uL matrix"
+    - "Std3 (8 nM): 250 uL Std4 + 250 uL matrix"
+    - "Std2 (4 nM): 250 uL Std3 + 250 uL matrix"
+    - "Std1 (2 nM): 250 uL Std2 + 250 uL matrix"
+
+#reagents:                # add or remove lines as needed
+ # - name: ""
+ #   supplier: ""
+ #   grade_or_lot: ""
+
+sample_prep:
+  calibrator_matrix: "50:50 Cynomolgus K2EDTA plasma:Papp buffer"      # matrix used to prepare standards and QCs
+  apical_diluent: "50:50 Cynomolgus K2EDTA plasma:Papp buffer (100-fold, two sequential 1:10 dilutions)"         # diluent used for the 100-fold apical dilution
+  internal_standard: "TG_463_IS (global surrogate peptide), z = 4, m/z 1183.6235"      # name and working concentration
+  quench_or_extraction: "Acidification with 1% formic acid, then solid-phase extraction on Oasis HLB 96-well uElution plate (no protein precipitation); eluted with 100:1:4 TFE/ethylene glycol/formic acid"
+  centrifugation: "1100 rpm for SPE steps, 1500 rpm for 1 min plate spins, 4000 g for 5 min after filtration (2-8 C)"
+  injection_plate: "1 mL Eppendorf Lo-Bind plate under a 0.45 um HTS filter plate"
+  reconstitution: "50 uL of 75:25:1 water/TFE/FA"
+  injection_volume_uL: 3
+
+lcms:
+  lc_system: "Vanquish Neo (nanoflow, trap and elute)"
+  column: "Thermo EASY-Spray PepMap RSLC C18, 75 um x 15 cm (part number to confirm), with 300 um x 0.5 cm trap column"
+  column_temp_C: "Heated by the EASY-Spray source column oven (set point TBD); Vanquish Neo column compartment not used"
+  mobile_phase_A: "Water (additive: 0.1% formic acid)"
+  mobile_phase_B: "ACN80 solvent line (additive: 0.1% formic acid)"
+  gradient: "3% B at 0 min to 30% B at 3.5 min (0.8 uL/min); flow 0.4 uL/min from 4.0 min; 30% to 99% B at 11.5 min; 99% B to 12.5 min with column wash from 12.0 min; 0.8 uL/min to 15 min. Total run 15 min."
+  flow_mL_min: "0.4 to 0.8 uL/min (nanoflow)"
+  injection_uL: "3 uL"
+  autosampler_temp_C: "20 C"
+  ms_instrument: "Thermo Scientific Orbitrap Exploris 240"
+  ion_source: "NSI"
+  polarity: "Positive"
+  acquisition_mode: "PRM (targeted MS2), 2 m/z isolation, HCD NCE 30%, 120000 resolution per target, max injection time 100 ms"       # for example full scan, PRM or DIA with extracted ion chromatograms
+  source_settings: "Spray voltage = 1900 V (static), ion transfer tube = 275 C"
+  acquisition_software: "Chromeleon 7.3.2"
+  processing_software: "Chromeleon Studio"
+  response_definition: "peak area ratio of analyte to the surrogate peptide internal standard"
+
+# ---- added detail (read by method_section.Rmd) -----------------------------------
+lcms_detail:
+  workflow: "Trap and elute, NanoCap flow regime"
+  loading: {mode: "Flow control", flow_uL_min: 60, volume: "Automatic", fast_loading: true}
+  trap_wash: {fast_trap_wash: true, zebra_wash_cycles: 4, flow_uL_min: 200, pressure_bar: 800, weak_factor: 10, strong_factor: "Automatic"}
+  needle_wash: {weak_solvent: "Isopropanol", strong_solvent: "Isopropanol", mode: "After draw", weak_time_s: 5, strong_time_s: 3, speed_uL_s: 80}
+  sampler: {draw_speed_uL_s: 2, dispense_speed_uL_s: 5, draw_delay_s: 2}
+  equilibration: "0.8 uL/min at 3% B, equilibration factor 5.0, fast equilibration off"
+  gradient_curve: "5 (linear)"
+  run_time_min: 15
+  gradient:
+    - {time_min: 0.0,  flow_uL_min: 0.8, percent_B: 3}
+    - {time_min: 3.5,  flow_uL_min: 0.8, percent_B: 30}
+    - {time_min: 4.0,  flow_uL_min: 0.4, percent_B: 30}
+    - {time_min: 11.5, flow_uL_min: 0.4, percent_B: 99}
+    - {time_min: 12.0, flow_uL_min: 0.4, percent_B: 99}
+    - {time_min: 12.5, flow_uL_min: 0.8, percent_B: 99}
+    - {time_min: 15.0, flow_uL_min: 0.8, percent_B: 99}
+  ms:
+    application_mode: "Peptide"
+    pressure_mode: "Standard"
+    expected_peak_width_s: 15
+    default_charge_state: 2
+    acquisition: "tMS2 (PRM), unscheduled, cycle time 3 s"
+    isolation_window_mz: 2
+    collision_energy: "HCD, normalized 30%"
+    resolution: "120000 per mass list entry (scan-level setting 15000)"
+    scan_range_mz: "350-1200"
+    max_injection_time_ms: 100
+    agc_target: "Standard"
+    rf_lens_percent: 50
+    microscans: 1
+    data_type: "Centroid"
+    # precursor targets are not listed here: they come from the molecular weights in the protocol workbook
+
+extraction_protocol:
+  title: "Oasis HLB uElution solid-phase extraction of peptide permeability samples"
+  reagents:
+    - "50:50 plasma:Papp buffer"
+    - "WIS diluent: 95:5 water/ACN v/v"
+    - "1% formic acid in water"
+    - "Waters Oasis HLB 96-well uElution plate"
+    - "SPE elution buffer: 100:1:4 TFE/ethylene glycol/formic acid v/v/v"
+    - "Methanol (100%)"
+    - "0.1% formic acid in water"
+    - "Reconstitution buffer: 75:25:1 water/TFE/FA v/v/v"
+  steps:
+    - "Prepare calibration standards from the 30 uM stocks."
+    - "Dilute apical samples 100x in 50:50 plasma:Papp buffer (20 uL into 180 uL in plate 1, then 20 uL of plate 1 into 180 uL in plate 2)."
+    - "Transfer 50 uL of the 100x diluted apical samples and of the standards to a 1 mL LoBind plate and add 50 uL Papp buffer to each well."
+    - "Transfer 50 uL of undiluted basolateral samples to the same plate (48 samples) or a new plate (96 samples) and add 50 uL of 50:50 plasma:Papp buffer to match the apical matrix."
+    - "Add 5 uL WIS diluent (95:5 water/ACN) to all blanks."
+    - "Centrifuge briefly, then at 2-8 C and 1500 rpm for 1 min."
+    - "Add 6 uL of 1% formic acid in water, centrifuge briefly, vortex at room temperature and 1000 rpm for 5 min."
+    - "Place the HLB plate on a 2 mL King Fisher washing plate. Condition with 600 uL methanol, then 600 uL 0.1% formic acid in water, using a positive pressure manifold."
+    - "Replace the collection plate. Centrifuge at 2-8 C and 1100 rpm for 1 min and repeat if the plate is not dry."
+    - "Load the acidified samples on the HLB plate and centrifuge at 2-8 C and 1100 rpm for 10 min."
+    - "Wash twice with 600 uL 0.1% formic acid in water, replace the collection plate and centrifuge at 2-8 C and 1100 rpm for 1 min."
+    - "Move the HLB plate onto a 1 mL LoBind plate. Elute with 50 uL SPE elution buffer (1100 rpm for 5 min), then a second 50 uL (1100 rpm for 10 min)."
+    - "Centrifuge the combined eluates at 2-8 C and 1500 rpm for 1 min."
+    - "Dry down at 45 C under nitrogen."
+    - "Reconstitute in 50 uL LC/MS buffer (75:25:1 water/TFE/FA), centrifuge briefly, vortex at room temperature and 1000 rpm for 10 min, centrifuge briefly."
+    - "Transfer the full volume to a 0.45 um HTS filter plate on a 1 mL LoBind plate and centrifuge at 2-8 C and 4000 g for 5 min."
+    - "Inject 3 uL."
+
+# ---- previous UPLC / protein-crash values (restore these for a UPLC report) ----------
+# standards.mix_procedure: "For Calibrate mixture, 6 peptide standards (30 uM stocks) mixed in Cynomolgus K2EDTA Plasma to achieve a final conc of 1600 nM.  Further 9 levels of serial dilution is performed as shown in the calibrant levels"
+# sample_prep.calibrator_matrix: "Cynomolgus K2EDTA Plasma"
+# sample_prep.apical_diluent: "Cynomolgus K2EDTA Plasma"
+# sample_prep.quench_or_extraction: "50:50 IPA/Methanol with 1.0 percent Formic acid"
+# sample_prep.centrifugation: "3000 RPM"
+# sample_prep.injection_plate: "1 mL Eppendorf Lo-Bind Plate"
+# lcms.lc_system: "Vanquish";  column: "XSelect CSH";  column_temp_C: "60 C"
+# lcms.mobile_phase_A: "Water with 1.0 % formic acid";  mobile_phase_B: "ACN with 1.0 % formic acid"
+# lcms.flow_mL_min: "0.3 ml/min";  injection_uL: "20 uL";  autosampler_temp_C: "5 C"
+# lcms.ion_source: "HECI";  source_settings: "ITT = 350, Vaporizer temp = 300, Spray Voltage = 3400 V"
+# lcms.acquisition_software: "Chromoleon Suite";  processing_software: "Chromoleon Studio"

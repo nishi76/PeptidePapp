@@ -1,0 +1,217 @@
+---
+title: "PeptidePapp: peptide permeability (Papp) analysis from LC-MS/MS peak areas"
+author:
+- name: Nishikant Wase
+  affiliation: Research Scientist, Thermo Fisher Scientific (independent personal project)
+  email: nishikant.wase@gmail.com
+date: "`r format(Sys.Date(), '%Y-%m-%d')`"
+package: PeptidePapp
+output:
+  BiocStyle::html_document:
+    toc_float: true
+vignette: >
+  %\VignetteIndexEntry{PeptidePapp: peptide permeability analysis}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE, warning = FALSE)
+```
+
+# Introduction
+
+`r Biocpkg("PeptidePapp")` turns two files into a finished apparent permeability (Papp) analysis for an apical to basal transwell assay with LC-MS/MS read-out:
+
+1. the Chromeleon measured-compound file (one peak table block per peptide), and
+2. the client protocol workbook (sheets `Final Protocol`, `Plate Map` and `Manifest Concentration`).
+
+For every peptide the package maps the wells, builds a weighted calibration curve, back-calculates the apical and basal wells, calculates Papp, runs quality checks and writes three workbooks and a Word report. Thermo `.raw` files can be added as optional PRM evidence (peak trace and apex MS2 spectrum).
+
+The assay design the package assumes is a 96-well format with one peptide per plate column, rows A to D apical (plate 1) and rows E to H basal (plate 2), apical well *n* paired with basal well *n* (A with E, B with F, C with G, D with H), standards prepared in mixes and one global internal standard.
+
+# Installation
+
+```{r install, eval = FALSE}
+install.packages("BiocManager")
+BiocManager::install(c("rawrr"))            # only for the optional PRM evidence
+install.packages("PeptidePapp_0.1.0.tar.gz", repos = NULL, type = "source")
+```
+
+The hard dependencies are dplyr, tidyr, ggplot2, ggpubr, ggrepel, readxl, openxlsx, yaml, officer, flextable, scales and tibble. The Word report uses officer and flextable only, so neither Pandoc nor rmarkdown is needed to run an analysis.
+
+Without installing, unzip the folder, set it as the working directory and run `source("run_app.R")`.
+
+# Quick start
+
+```{r quickstart, eval = FALSE}
+library(PeptidePapp)
+res <- run_pipeline(
+  raw_file      = "raw_measured_compounds.txt",
+  protocol_file = "protocol.xlsx",
+  out_dir       = "study_output"
+)
+res$files          # paths of everything that was written
+res$papp$summary   # one row per peptide
+```
+
+From a terminal, or with file dialogs:
+
+```
+Rscript run_app.R raw.txt protocol.xlsx study_output
+source("run_app.R")
+```
+
+`run_pipeline()` returns a list with every table (`res$papp`, `res$curve_tbl`, `res$quant`, `res$checks`) so that you can continue in R.
+
+# Input files
+
+**Measured-compound file.** A Chromeleon export with one block per peptide. Each block starts at a cell that reads `Inj.` and carries the injection name, vial, volume, retention time, peak area and internal standard area. A long table with the columns analyte, injection name, area and ISTD area is read as well. Stray characters in sample names (a `?` from an Excel round trip, a zero-width space) are removed for matching and the well is still mapped; the run checks list every name that needed repair.
+
+**Protocol workbook.**
+
+| Sheet | Used for |
+|---|---|
+| `Final Protocol` | LSN to peptide, dose, incubation time |
+| `Plate Map` | side (apical or basal) and volumes per well, second check of the peptide |
+| `Manifest Concentration` | Custom ID, LSN, plate and well for every sample |
+| `Compound List for Quantitation` | molecular weight and lot |
+
+A sample name is the manifest Custom ID, for example `1_3493269_0.33_Plate 1_1A`. A `_reinj` suffix marks a re-injection of the same well, and valid injections are averaged.
+
+# What is written
+
+| File | Content |
+|---|---|
+| `<study>_by_compound.xlsx` | One sheet per peptide with 18 columns: injection number, name, type, level, well location (raw vial), plate, injection volume, RT, area, ISTD area, area ratio, theoretical amount, dilution factor, calculated concentration before and after dilution, relative deviation (standards), status and comment. The calibration curve, bias plot and internal standard plot sit beside the data. |
+| `<study>_Papp_summary.xlsx` | Summary, Replicates, Calibration, Standards, Run checks, Well map, Notes |
+| `<study>_results_format.xlsx` | The manifest layout with Concentrations (nM) in yellow, Avg, SD and %CV on the first row of each peptide and side, and Comments |
+| `<study>_report.docx` | Standardized report |
+| `<study>_PRM_evidence.pdf` | Only when `.raw` files are supplied |
+
+Read the Notes sheet of the summary workbook first. It lists every warning the analysis raised.
+
+# Calibration and quantification
+
+The curve uses the analyte to internal standard area ratio (`response = "ratio"`) or the peak area alone (`response = "area"`). The model is `auto`, `linear`, `quadratic` or `bilinear`, and the weighting is `none`, `1/x` or `1/x2`. A standard is acceptable when its back-calculated concentration lies within `tol_std` of the theoretical value (0.30 by default at all levels, including the lowest). With `auto_drop` the worst failing standard is dropped one at a time while the minimum number of levels (`min_levels`) and fraction of standards (`min_frac`) hold.
+
+Each well receives one flag.
+
+| Flag | Meaning |
+|---|---|
+| `OK` | Inside the curve |
+| `BLQ` | Below the lowest accepted standard |
+| `ALOQ` | Above the highest accepted standard |
+| `OUT_OF_CURVE` | Outside the range for another reason |
+| `NOT_FOUND` | No peak for the well |
+| `NO_CURVE` | The peptide has no usable curve |
+
+Concentrations are reported before and after the dilution factor (100 for apical wells and 1 for basal wells in the default design).
+
+# How Papp is calculated
+
+Two bases are always calculated. The *area basis* uses the peak area ratio of the basal well (R~b~) and the apical well (R~a~) at the end of the incubation, with the receiver volume V~b~ and donor volume V~a~:
+
+$$f = \frac{R_b V_b}{R_b V_b + R_a V_a}, \qquad P_{app} = \frac{f \, V_a}{t \, A}$$
+
+The *concentration basis* uses the dose concentration C~0~ and the back-calculated basal concentration C~b~:
+
+$$P_{app} = \frac{C_b V_b / t}{A \, C_0}$$
+
+Recovery is $(C_a V_a + C_b V_b)/(C_0 V_a) \times 100$. The next chunk reproduces one well pair with the default design values (V~a~ 100 uL, V~b~ 200 uL, t 7200 s, A 0.143 cm^2^).
+
+```{r papp-example}
+Va <- 100e-3   # cm3 (100 uL)
+Vb <- 200e-3   # cm3 (200 uL)
+t  <- 7200     # s
+A  <- 0.143    # cm2
+Ra <- 4.10     # apical area ratio (after dilution correction)
+Rb <- 0.012    # basal area ratio
+
+f        <- (Rb * Vb) / (Rb * Vb + Ra * Va)
+papp_area <- f * Va / (t * A)
+c(fraction_transported = f, Papp_1e6_cm_per_s = papp_area * 1e6)
+
+# concentration basis
+C0 <- 30       # uM nominal dose
+Cb <- 0.087    # uM measured in the basal well (consistent with the ratios above)
+papp_conc <- (Cb * Vb / t) / (A * C0)
+c(Papp_1e6_cm_per_s = papp_conc * 1e6)
+```
+
+Papp is reported in 10^-6^ cm/s. The classes are Low (below 1), Moderate and High (10 or above). When the basal wells fall below the LLOQ, no Papp value is reported and the summary shows an upper limit instead.
+
+# Settings
+
+Every setting has a default in `inst/extdata/settings.yml`. Put a `settings.yml` next to `run_app.R` to override it, or pass the name as an argument:
+
+```{r settings, eval = FALSE}
+res <- run_pipeline("raw.txt", "protocol.xlsx", out_dir = "out",
+                    response = "area", model = "bilinear", weighting = "1/x",
+                    papp_basis = "conc")
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `response` | `ratio` | `ratio` or `area` |
+| `model` | `auto` | `auto`, `linear`, `quadratic`, `bilinear` |
+| `weighting` | `1/x2` | `none`, `1/x`, `1/x2` |
+| `tol_std`, `tol_lloq` | 0.30 | Acceptance limit for standards |
+| `tol_cv` | 0.30 | %CV limit between replicate standards of a level |
+| `papp_basis` | `area` | Headline basis (both are written) |
+| `formatted_output` | `true` | Write the results-format workbook |
+| `evidence_smooth_points` | 7 | Gaussian smoothing of PRM plots (display only) |
+
+Switch off one standard for one peptide with `excluded_points.csv` next to the raw file:
+
+```
+analyte,inj_no,sample_name,reason
+AMY5284,71,,Carry-over from previous injection
+```
+
+# Optional PRM evidence
+
+Thermo `.raw` files add a PRM trace, the apex MS2 spectrum and an evidence PDF for every peptide. The reader is the Bioconductor package `r Biocpkg("rawrr")`.
+
+```{r prm, eval = FALSE}
+BiocManager::install("rawrr")
+rawrr::installRawFileReaderDLLs()
+rawrr::installRawrrExe()
+
+res <- run_pipeline("raw.txt", "protocol.xlsx", out_dir = "out",
+                    evidence_files = c("std_mix1.raw", "sample_p1.raw"))
+```
+
+File names that contain "std" or "cal" are treated as standards. The extracted ion chromatograms are smoothed with a 7-point Gaussian for display. Peak detection, area and width use the raw points.
+
+# Troubleshooting
+
+| Message or symptom | Action |
+|---|---|
+| Sample not linked to a peptide | The LSN is missing from `Final Protocol`. Check the sheet. |
+| LSN peptide differs from the plate-map peptide | Plate map and manifest disagree for that well. Ask the client. |
+| Sample name contained unexpected characters | The well was mapped anyway. Review the name in the raw file. |
+| No Papp result for a peptide | Basal wells are below the LLOQ or the curve failed. |
+| Curve flagged `CURVE_FAIL` | Fix the curve or exclude single standards before reporting values. |
+
+# Author, disclosure and citation
+
+**Author.** Nishikant Wase, PhD, Research Scientist, Thermo Fisher Scientific (ORCID 0000-0002-8955-3300).
+
+**Disclosure.** PeptidePapp is an independent personal project. It is not a Thermo Fisher Scientific product, and it was not supplied, reviewed, endorsed or approved by Thermo Fisher Scientific or any other company.
+
+**Use.** Research use only. Verify results under your own validated procedures before they support a regulated decision.
+
+**License.** MIT, Copyright (c) 2026 Nishikant Wase.
+
+**Citation.** Print it with `citation("PeptidePapp")`.
+
+```{r about, eval = FALSE}
+peptidepapp_about()
+```
+
+# Session information
+
+```{r sessioninfo}
+sessionInfo()
+```

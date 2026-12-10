@@ -1,0 +1,64 @@
+# PeptidePapp settings. Every item has a default in the package; edit a value here and pass the
+# file with run_pipeline(settings_file = "settings.yml") or put settings.yml next to run_app.R.
+
+# ---- assay --------------------------------------------------------------------------------
+incubation_min: 120          # minutes
+insert_area_cm2: 0.143       # 96-well HTS insert
+vol_apical_mL: ~             # empty: read from the plate map title ("Plate 1 - 100uL apical"); fallback 0.100
+vol_basal_mL: ~              # empty: read from the plate map title ("Plate 2 - 200uL basal"); fallback 0.200
+dil_apical: 100              # apical wells are diluted 100x before extraction
+dil_basal: 1
+dose_conc_uM: ~              # empty: dose concentration from Final Protocol / Manifest (30 uM)
+plate_side: {"1": APICAL, "2": BASAL}   # used when the plate map has no (apical)/(basal) label
+
+# ---- calibration --------------------------------------------------------------------------
+model: auto                  # auto, linear, quadratic or bilinear (auto keeps the squared term when p < 0.05 and >= 6 levels;
+                             # bilinear = two linear segments, breakpoint chosen from the standard levels)
+weighting: 1/x2              # none, 1/x or 1/x2
+tol_std: 0.30                # acceptance of back-calculated standards (% deviation from theoretical), fraction of nominal
+tol_lloq: 0.30               # same limit at the lowest standard (set 0.30 for all levels)
+tol_cv: 0.30                 # %CV limit between replicate standards of one level (back-calculated); empty disables
+min_levels: 3                # minimum number of levels in the curve
+thin_levels: 6               # curves with fewer levels are flagged THIN_CURVE
+min_frac: 0.75               # at least this fraction of the standards must be present (pass) in the curve
+auto_drop: true              # drop the worst failing standard, one at a time
+response: ratio              # ratio (analyte area / internal standard area) or area (peak area only, internal standard not used)
+theo_source: export          # export: nominal from the Theo. Amt column; protocol: std_levels_nM below
+std_levels_nM: [2, 4, 8, 16, 32, 64, 128, 400, 800, 1600]   # standards 1-10 from the extraction protocol
+exclude_file: excluded_points.csv   # optional: analyte, inj_no, sample_name, reason
+
+# ---- Papp ---------------------------------------------------------------------------------
+formatted_output: true           # also write <study>_results_format.xlsx (Manifest layout with calculated concentration, Avg, SD, %CV, Comments)
+papp_basis: area             # area or conc: the basis reported as the headline Papp (both are always written)
+c0_mode: nominal             # concentration basis: nominal, mass_balance or apical_end
+drop_flags: "BLQ|NO_CURVE|OUT_OF_CURVE|NOT_FOUND"   # flags that remove a well from the Papp calculation
+
+# ---- run checks ---------------------------------------------------------------------------
+istd_name: TG_463_IS
+istd_low: 0.5                # internal standard area limits, fraction of the run median
+istd_high: 1.5
+blank_frac: 0.2              # blank peak area limit, fraction of the lowest standard peak area
+empty_istd_frac: 0.05        # sample well with an ISTD area below this fraction of the median is "Empty Well"
+
+# ---- output -------------------------------------------------------------------------------
+conc_unit: nM
+sheet_plots: all             # figures on each compound sheet: all, none, or a list of calibration, bias, istd, xic, ms2  (e.g. [calibration, xic, ms2])
+                             # xic and ms2 (PRM trace and MS2 spectrum) appear only when raw files are given for the evidence module
+sheet_calc_cols: true        # no longer used: the calculated columns are always on the compound sheets
+method_file: ~               # path to a method_details.yml; empty uses the one shipped with the package
+make_report: true
+
+# ---- PRM evidence from Thermo .raw files (optional; active when raw files are given) -----------------
+evidence_ppm: 10                  # fragment mass tolerance
+evidence_n_fragments: 4           # fragments per peptide when no list is given (taken from the standard injection)
+evidence_prec_tol_mz: 0.6         # precursor m/z tolerance used to find the MS2 scans of a target (a scan goes to the nearest target)
+evidence_charge: 4                # precursor charge used to turn the protocol molecular weight into m/z: (MW + z*1.00728)/z
+istd_mz: 1183.6235                # precursor m/z of the internal standard, the same in every batch
+istd_charge: 4
+control_prefix: "GG-"             # peptides whose name starts with this are controls in every batch
+evidence_rt_window_min: 1.0       # half width of the retention time window shown around the apex
+evidence_smooth_points: 7         # Gaussian smoothing window (points) applied to the XIC plots only; 0 or 1 turns it off
+evidence_detect_ratio: 3          # apex / median of the trace needed to call a peptide detected
+evidence_targets_file: ~          # csv: analyte, precursor_mz, charge (overrides the protocol molecular weight for those peptides)
+evidence_fragments_file: ~        # csv: analyte, fragment_mz[, label] (overrides the Quant Ion column of the export)
+evidence_map: ~                   # csv: raw_file, role (standard or sample), label (default: role from the file name)
