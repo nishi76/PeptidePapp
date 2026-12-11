@@ -79,7 +79,7 @@ Per peptide, using the standards of its mix.
 
 - **Response.** `ratio` is analyte area divided by internal standard area. `area` is the analyte peak area alone and does not use the internal standard.
 - **Model.** `linear`, `quadratic`, `bilinear` or `auto`. Auto keeps the quadratic term when its p value is below 0.05 and at least 6 levels exist, and uses linear otherwise. Bilinear fits two straight segments with a breakpoint chosen from the standard levels (at least 3 levels per segment, at least 6 levels in total). The breakpoint minimizes the weighted residual sum of squares.
-- **Weighting.** `none`, `1/x` or `1/x2`.
+- **Weighting.** `none`, `1/x`, `1/x2`, `1/y` or `1/y2`. The x forms weight by the nominal amount, as Chromeleon does with 1/Amount and 1/Amount² (1/A, 1/A2 also work). The y forms weight by the measured response of each standard, as Chromeleon does with 1/Response and 1/Response² (1/R, 1/R2 also work).
 - **Acceptance.** A standard passes when its back-calculated amount is within `tol_std` of nominal (`tol_lloq` at the lowest level). Failing standards are dropped one at a time, worst first, while at least `min_levels` levels and `min_frac` of the standards remain. A curve passes when it keeps at least `min_levels` levels and `min_frac` of its standards, both end levels pass, and the %CV between replicate standards of each level is within `tol_cv`. Curves with fewer than `thin_levels` levels are flagged THIN_CURVE.
 - **Quadratic inverse prediction** picks the root nearest to the linear estimate. For the bilinear model the segment is chosen from the response at the breakpoint.
 
@@ -137,7 +137,7 @@ Defaults are in `inst/extdata/settings.yml`. Copy the lines you want to change i
 | `plate_side` | 1 apical, 2 basal | used when the plate map has no label |
 | `response` | ratio | `ratio` or `area` |
 | `model` | auto | `auto`, `linear`, `quadratic`, `bilinear` |
-| `weighting` | 1/x2 | `none`, `1/x`, `1/x2` |
+| `weighting` | 1/x2 | `none`, `1/x`, `1/x2` (amount), `1/y`, `1/y2` (response) |
 | `tol_std`, `tol_lloq` | 0.30, 0.30 | deviation from nominal, fraction |
 | `tol_cv` | 0.30 | %CV between replicate standards of a level; empty disables |
 | `min_levels` | 3 | minimum levels in the curve |

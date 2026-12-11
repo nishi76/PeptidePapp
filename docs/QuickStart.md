@@ -18,7 +18,7 @@ R 4.1 or later with these packages: dplyr, tidyr, ggplot2, ggpubr, ggrepel, read
 1. Unzip `PeptidePapp.zip` to any folder.
 2. Open R or RStudio and set the working directory to the `PeptidePapp` folder.
 3. Run `source("run_app.R")`.
-4. Pick the two files in the dialogs. Press Enter at each option to keep the default, or type a number to change it. The options are the curve response (ratio or peak area only), the model (auto, linear, quadratic, bilinear), the weighting (1/x², 1/x, none), the headline Papp basis, the acceptance limits and the output folder.
+4. Pick the two files in the dialogs. Press Enter at each option to keep the default, or type a number to change it. The options are the curve response (ratio or peak area only), the model (auto, linear, quadratic, bilinear), the weighting (1/x², 1/x, 1/y², 1/y, none), the headline Papp basis, the acceptance limits and the output folder.
 5. Open the files in `<study>_output/`.
 
 Without a dialog, from a terminal: `Rscript run_app.R raw.txt protocol.xlsx my_output_folder`. This run uses the settings in `settings.yml` (or the defaults) and asks nothing.

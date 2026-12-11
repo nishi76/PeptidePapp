@@ -38,7 +38,7 @@ Sample name = Custom ID (`1_3493269_0.33_Plate 1_1A`). The manifest gives LSN, p
 |---|---|
 | response | `ratio` (analyte / internal standard) or `area` (peak area only, internal standard not used) |
 | model | `auto`, `linear`, `quadratic`, `bilinear` |
-| weighting | `none`, `1/x`, `1/x2` |
+| weighting | `none`, `1/x`, `1/x2` (amount), `1/y`, `1/y2` (response) |
 | tol_std, tol_lloq | 0.30 and 0.30: % deviation from theoretical, all levels |
 | tol_cv | 0.30: %CV between replicate standards of a level (empty disables) |
 | min_levels, min_frac | 3 levels, 75% of the standards present |

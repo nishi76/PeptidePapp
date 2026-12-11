@@ -1,15 +1,23 @@
 # Weighted calibration curves ---------------------------------------------------------------------
 
 #' @noRd
-weight_label <- function(settings) c("none", "1/x", "1/x^2")[match(settings$weight_pow, 0:2)]
+# weighting by the nominal amount ("x", Chromeleon 1/Amount) or by the measured response ("y", Chromeleon 1/Response)
+weight_label <- function(settings) {
+  wv <- if (is.null(settings$weight_var)) "x" else settings$weight_var
+  if (identical(wv, "y")) c("none", "1/response", "1/response^2")[match(settings$weight_pow, 0:2)]
+  else c("none", "1/x", "1/x^2")[match(settings$weight_pow, 0:2)]
+}
 
 #' Regression of response on nominal amount.
 #' model: "linear", "quadratic" or "bilinear" (two linear segments; the breakpoint is the standard level
 #' that gives the smallest weighted residual sum, with at least 3 levels per segment).
 #' wp: weighting power, 0 = none, 1 = 1/x, 2 = 1/x^2.
+#' wv: what is weighted, "x" = nominal amount (default), "y" = the measured response of each standard.
 #' @noRd
-fit_curve <- function(d, model, wp) {
-  d$w <- 1 / d$nominal^wp
+fit_curve <- function(d, model, wp, wv = "x") {
+  if (is.null(wv)) wv <- "x"
+  base <- if (identical(wv, "y")) pmax(abs(d$response), .Machine$double.eps) else d$nominal
+  d$w <- 1 / base^wp
   if (model == "linear") return(lm(response ~ nominal, data = d, weights = w))
   if (model == "quadratic") return(lm(response ~ nominal + I(nominal^2), data = d, weights = w))
   u <- sort(unique(d$nominal))
@@ -21,7 +29,7 @@ fit_curve <- function(d, model, wp) {
     sse <- sum(d$w[d$nominal <= bp] * resid(lo)^2) + sum(d$w[d$nominal >= bp] * resid(hi)^2)
     if (is.null(best) || sse < best$sse) best <- list(lo = lo, hi = hi, bp = bp, sse = sse)
   }
-  structure(list(low = best$lo, high = best$hi, bp = best$bp, d = d, wp = wp), class = "bilin")
+  structure(list(low = best$lo, high = best$hi, bp = best$bp, d = d, wp = wp, wv = wv), class = "bilin")
 }
 
 #' @noRd
@@ -35,7 +43,7 @@ fit_predict <- function(fit, x) {
 #' @noRd
 fit_r2 <- function(fit) {
   if (!inherits(fit, "bilin")) return(summary(fit)$r.squared)
-  d <- fit$d; w <- 1 / d$nominal^fit$wp; y <- d$response
+  d <- fit$d; w <- d$w; y <- d$response
   yh <- fit_predict(fit, d$nominal); yb <- sum(w * y) / sum(w)
   1 - sum(w * (y - yh)^2) / sum(w * (y - yb)^2)
 }
@@ -55,7 +63,7 @@ fit_coefs <- function(fit) {
 choose_model <- function(d, settings) {
   if (settings$model %in% c("linear", "quadratic", "bilinear")) return(settings$model)
   if (length(unique(d$nominal)) < 6) return("linear")
-  q <- fit_curve(d, "quadratic", settings$weight_pow)
+  q <- fit_curve(d, "quadratic", settings$weight_pow, settings$weight_var)
   p <- summary(q)$coefficients["I(nominal^2)", "Pr(>|t|)"]
   if (!is.na(p) && p < 0.05) "quadratic" else "linear"
 }
@@ -98,7 +106,7 @@ build_curve <- function(d, settings) {
   repeat {
     use <- d[!d$excluded, ]
     mod <- choose_model(use, settings)
-    fit <- fit_curve(use, mod, settings$weight_pow)
+    fit <- fit_curve(use, mod, settings$weight_pow, settings$weight_var)
     d$backcalc <- back_calc(fit, d$response)
     d$bias_pct <- 100 * (d$backcalc - d$nominal) / d$nominal
     lloq <- min(use$nominal); uloq <- max(use$nominal)

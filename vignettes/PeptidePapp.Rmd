@@ -93,7 +93,7 @@ Read the Notes sheet of the summary workbook first. It lists every warning the a
 
 # Calibration and quantification
 
-The curve uses the analyte to internal standard area ratio (`response = "ratio"`) or the peak area alone (`response = "area"`). The model is `auto`, `linear`, `quadratic` or `bilinear`, and the weighting is `none`, `1/x` or `1/x2`. A standard is acceptable when its back-calculated concentration lies within `tol_std` of the theoretical value (0.30 by default at all levels, including the lowest). With `auto_drop` the worst failing standard is dropped one at a time while the minimum number of levels (`min_levels`) and fraction of standards (`min_frac`) hold.
+The curve uses the analyte to internal standard area ratio (`response = "ratio"`) or the peak area alone (`response = "area"`). The model is `auto`, `linear`, `quadratic` or `bilinear`, and the weighting is `none`, `1/x` or `1/x2` (by amount, Chromeleon 1/Amount and 1/Amount²), or `1/y` or `1/y2` (by the measured response, Chromeleon 1/Response and 1/Response²). A standard is acceptable when its back-calculated concentration lies within `tol_std` of the theoretical value (0.30 by default at all levels, including the lowest). With `auto_drop` the worst failing standard is dropped one at a time while the minimum number of levels (`min_levels`) and fraction of standards (`min_frac`) hold.
 
 Each well receives one flag.
 
@@ -155,7 +155,7 @@ res <- run_pipeline("raw.txt", "protocol.xlsx", out_dir = "out",
 |---|---|---|
 | `response` | `ratio` | `ratio` or `area` |
 | `model` | `auto` | `auto`, `linear`, `quadratic`, `bilinear` |
-| `weighting` | `1/x2` | `none`, `1/x`, `1/x2` |
+| `weighting` | `1/x2` | `none`, `1/x`, `1/x2`, `1/y`, `1/y2` |
 | `tol_std`, `tol_lloq` | 0.30 | Acceptance limit for standards |
 | `tol_cv` | 0.30 | %CV limit between replicate standards of a level |
 | `papp_basis` | `area` | Headline basis (both are written) |

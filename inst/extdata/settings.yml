@@ -14,7 +14,7 @@ plate_side: {"1": APICAL, "2": BASAL}   # used when the plate map has no (apical
 # ---- calibration --------------------------------------------------------------------------
 model: auto                  # auto, linear, quadratic or bilinear (auto keeps the squared term when p < 0.05 and >= 6 levels;
                              # bilinear = two linear segments, breakpoint chosen from the standard levels)
-weighting: 1/x2              # none, 1/x or 1/x2
+weighting: 1/x2              # none, 1/x, 1/x2 (amount, same as Chromeleon 1/Amount, 1/Amount^2; 1/A2 also works) or 1/y, 1/y2 (measured response, Chromeleon 1/Response)
 tol_std: 0.30                # acceptance of back-calculated standards (% deviation from theoretical), fraction of nominal
 tol_lloq: 0.30               # same limit at the lowest standard (set 0.30 for all levels)
 tol_cv: 0.30                 # %CV limit between replicate standards of one level (back-calculated); empty disables

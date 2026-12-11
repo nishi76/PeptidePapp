@@ -1,3 +1,9 @@
+# PeptidePapp (development)
+
+* Calibration weighting can now use the measured response as well as the nominal amount: `weighting` accepts `1/y` and
+  `1/y2` (Chromeleon 1/Response and 1/Response^2) beside `1/x` and `1/x2`. The amount forms also accept the Chromeleon
+  names `1/A`, `1/A2`, `1/Amount` and `1/Amount2`. Response weights use the observed response of each standard.
+
 # PeptidePapp 1.0.0 (2026-12-10)
 
 ## New: pooled samples
