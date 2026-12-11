@@ -1,6 +1,6 @@
 # PeptidePapp
 
-Peptide permeability (Papp, apical to basal) analysis from an LC-MS/MS peak table and the client protocol workbook.
+Peptide permeability (Papp, apical to basal) analysis from an LC-MS/MS peak table.
 
 ## Use
 
@@ -16,7 +16,7 @@ Inputs (only two):
 Outputs in `<study>_output/`:
 - `<study>_by_compound.xlsx`: one sheet per peptide (RB, MB, MB/IS, blanks, standards, own apical and basal wells), calibration curve with bias plot and internal standard plot on every sheet.
 - `<study>_Papp_summary.xlsx`: Summary, Replicates (4 apical and 4 basal wells with DIL, mean, SD, %CV, Papp), Calibration, Standards, Run checks, Well map, Notes.
-- `<study>_results_format.xlsx`: the Manifest layout with calculated concentration (yellow), Avg, SD, %CV and Comments, one row per well
+- `<study>_results_format.xlsx`: the Manifest layout with calculated concentration, Avg, SD, %CV and Comments, one row per well
 - `<study>_report.docx`: standardized report (summary, methods from `method_details.yml`, calibration, replicates, run quality, notes).
 - CSV copies of the main tables and PNG figures.
 
