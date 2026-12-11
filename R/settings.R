@@ -23,10 +23,16 @@ load_settings <- function(settings_file = NULL, ...) {
   }
   ov <- list(...)
   for (k in names(ov)) s[[k]] <- ov[[k]]
-  # weighting: none, 1/x or 1/x2 (weight_pow 0, 1, 2 is also accepted)
+  # weighting: none, 1/x, 1/x2 (also 1/A, 1/A2, 1/amount, 1/amount2) weights by the nominal amount;
+  # 1/y, 1/y2 (also 1/R, 1/R2, 1/response, 1/response2) weights by the measured response of each standard.
+  # weight_pow 0, 1, 2 is also accepted (amount basis). Chromeleon names: 1/Amount, 1/Amount^2, 1/Response, 1/Response^2.
+  s$weight_var <- "x"
   if (!is.null(s$weighting)) {
     w <- gsub("[^a-z0-9]", "", tolower(as.character(s$weighting)))
-    s$weight_pow <- switch(w, none = 0, noweighting = 0, `1` = 0, `1x` = 1, `1x2` = 2, `1x^2` = 2, stop("weighting must be none, 1/x or 1/x2"))
+    w <- sub("^1(amount|a)", "1x", w); w <- sub("^1(response|resp|r)", "1y", w)
+    s$weight_pow <- switch(w, none = 0, noweighting = 0, `1` = 0, `1x` = 1, `1x2` = 2, `1y` = 1, `1y2` = 2,
+                           stop("weighting must be none, 1/x (1/Amount), 1/x2 (1/Amount^2), 1/y (1/Response) or 1/y2 (1/Response^2)"))
+    s$weight_var <- if (w %in% c("1y", "1y2")) "y" else "x"
   }
   stopifnot(s$model %in% c("auto", "linear", "quadratic", "bilinear"), s$response %in% c("ratio", "area"), s$weight_pow %in% 0:2)
   # figures on the compound sheets: any of calibration, bias, istd; "all" or "none"
