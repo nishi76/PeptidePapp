@@ -45,6 +45,9 @@ run_pipeline <- function(raw_file, protocol_file, out_dir = NULL, settings_file 
   pp_msg("3/7 calibration (", s$model, ", weighting ", weight_label(s), ", response ", s$response, ")")
   curves <- build_curves(dat %>% filter(cls == "STD", is.finite(nominal)), s)
   curve_tbl <- curve_table(curves, s)
+  if (!length(curves)) warning("No calibration curve could be built. Injections by class: ",
+                               paste(names(table(dat$cls)), table(dat$cls), sep = " = ", collapse = ", "),
+                               ". Check the standard names (CAL n, Mix1_CAL n, CAL n-r) and the Level and Theo. Amt columns.", call. = FALSE)
 
   pp_msg("4/7 quantifying wells and calculating Papp")
   quant <- quantify_all(dat, curves)

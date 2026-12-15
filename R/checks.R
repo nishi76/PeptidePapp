@@ -17,6 +17,7 @@ blank_check <- function(dat, curves, settings) {
     d <- cv$data %>% filter(!excluded)
     tibble::tibble(analyte = cv$analyte, lloq_area = mean(d$area[d$nominal == min(d$nominal)], na.rm = TRUE))
   }))
+  if (!nrow(lloq_area)) lloq_area <- tibble::tibble(analyte = character(), lloq_area = numeric())   # no curve could be built
   dat %>% filter(cls %in% c("RB", "MB", "MB/IS", "BLANK"), is.finite(area)) %>%
     group_by(analyte) %>% summarise(n_blank_peaks = n(), max_blank_area = max(area),
                                     worst_blank = name[which.max(area)], .groups = "drop") %>%
