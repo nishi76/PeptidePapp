@@ -41,7 +41,7 @@ map_injections <- function(raw, protocol, settings) {
     toupper(nm) == "MB" ~ "MB",
     toupper(nm) %in% c("MB/IS", "ZERO") ~ "MB/IS",
     grepl("^(blank|CB)|_CB[0-9]*$", nm, ignore.case = TRUE) ~ "BLANK",
-    grepl("calib|standard", d$type, ignore.case = TRUE) | grepl("^Mix[0-9]+_(CAL|S)[ _]?[0-9]+", nm, ignore.case = TRUE) ~ "STD",
+    grepl("calib|standard", d$type, ignore.case = TRUE) | grepl("^(Mix[0-9]+_)?(CAL|STD|S)[ _]?[0-9]+(-[0-9]+)?$", nm, ignore.case = TRUE) ~ "STD",
     is_pool ~ "SAMPLE",
     looks_sample ~ "SAMPLE",
     TRUE ~ "OTHER")
@@ -105,8 +105,15 @@ map_injections <- function(raw, protocol, settings) {
   if (any(d$pool_other)) { d$side[d$pool_other] <- pp$side[match(d$pool[d$pool_other], pp$pool)]; d$dil[d$pool_other] <- NA_real_ }
 
   # ---- standards: mix, nominal amount
-  d$mix <- ifelse(d$cls == "STD", sub("^Mix([0-9]+)_.*", "\\1", nm, ignore.case = TRUE), NA_character_)
-  d$mix[d$cls == "STD" & !grepl("^Mix[0-9]+_", nm, ignore.case = TRUE)] <- NA
+  # "Mix2_CAL 3" = mix 2, level 3. A name without a Mix prefix ("CAL 3", "CAL 3-2") belongs to mix 1, one calibration
+  # curve for all peptides. A "-n" suffix is the replicate of that level. A blank Level column is read from the name.
+  has_mix <- grepl("^Mix[0-9]+_", nm, ignore.case = TRUE)
+  d$mix <- ifelse(d$cls == "STD", ifelse(has_mix, sub("^Mix([0-9]+)_.*", "\\1", nm, ignore.case = TRUE), "1"), NA_character_)
+  std_core <- sub("^Mix[0-9]+_", "", nm, ignore.case = TRUE)
+  std_ok <- d$cls == "STD" & grepl("^(CAL|STD|S)[ _]?[0-9]+(-[0-9]+)?$", std_core, ignore.case = TRUE)
+  lv_nm <- ifelse(std_ok, suppressWarnings(as.integer(sub("^(CAL|STD|S)[ _]?([0-9]+)(-[0-9]+)?$", "\\2", std_core, ignore.case = TRUE))), NA_integer_)
+  d$level <- ifelse(d$cls == "STD" & is.na(d$level), lv_nm, d$level)
+  d$std_rep <- ifelse(std_ok & grepl("-[0-9]+$", std_core), suppressWarnings(as.integer(sub("^.*-([0-9]+)$", "\\1", std_core))), NA_integer_)
   d$theo_export <- d$theo
   if (identical(settings$theo_source, "protocol")) {
     ok <- d$cls == "STD" & d$level %in% seq_along(settings$std_levels_nM)
