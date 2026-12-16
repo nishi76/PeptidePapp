@@ -269,7 +269,7 @@ The pilot plan: 50 uL of each well (apical after the 100x pre-dilution, basal ne
 
 ## 11.2 Analysing a pooled run
 
-Name each pool injection after its pool (for example `Pool_1_A`; a `_reinj` suffix works as for wells) and the calibrators `Mix1_CAL1` ... `Mix2_CAL10`. Then run `Rscript run_app.R raw.txt protocol.xlsx --pool-plan=<study>_pooling_plan.xlsx`, give the plan when `run_app.R` asks, set `pool_plan` in settings.yml, or call `run_pipeline(..., pool_plan = "plan.xlsx")`.
+Name each pool injection after its pool (for example `Pool_1_A`; a `_reinj` suffix works as for wells) and the calibrators `Mix1_CAL1` ... `Mix2_CAL10`. Then run `Rscript run_app.R raw.txt protocol.xlsx --pool-plan=<study>_pooling_plan.xlsx`, answer Yes when `run_app.R` asks whether the wells were pooled and browse for the plan, set `pool_plan` in settings.yml, or call `run_pipeline(..., pool_plan = "plan.xlsx")`.
 
 In each peptide block, a pool injection that holds that peptide is mapped to the peptide's source plate and well and becomes an assay well. Its result is multiplied by the back-calculation factor of the plan:
 

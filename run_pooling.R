@@ -11,7 +11,7 @@
 #   3. writes <study>_pooling/<study>_pooling_plan.xlsx: bench worksheet, pool summary, calibrators,
 #      mixes, and a back-fill template
 # Inject each pool under its pool name (for example Pool_1_A), then run run_app.R with
-#   --pool-plan=<study>_pooling_plan.xlsx  (or give the plan when asked).
+#   --pool-plan=<study>_pooling_plan.xlsx  (or answer Yes at the pooling question and browse for the plan).
 #
 # Volumes, pre-dilutions and the calibrator dilution come from settings.yml (pool_* keys, dil_apical,
 # dil_basal) and can be changed at the prompts. Steps after extraction are not fixed by the plan.

@@ -1,7 +1,8 @@
 ###############################################################################
 # Peptide permeability analysis: run this file.
 #
-#   source("run_app.R")                       # asks for the two files in a dialog or at the prompt
+#   source("run_app.R")                       # file dialogs for the raw data and protocol, then a Yes/No and a
+#                                             # Browse dialog for the pooling plan (only if the wells were pooled)
 #   Rscript run_app.R raw.txt protocol.xlsx   # or give the two files on the command line
 #   Rscript run_app.R raw.txt protocol.xlsx --pool-plan=JC_82026_pooling_plan.xlsx   # pooled samples
 #
@@ -52,16 +53,30 @@ args <- args[!grepl("^--pool-plan=", args)]
 pool_plan <- if (length(pool_arg)) sub("^--pool-plan=", "", pool_arg[1]) else NULL
 interactive_ok <- interactive()
 
-ask_file <- function(prompt, filetypes) {
+# Browse dialog. Windows: choose.files with a file-type filter (Cancel returns ""). Elsewhere: file.choose
+# (RStudio shows its own dialog; Cancel returns ""). Falls back to typing the path when no dialog is possible.
+# optional = TRUE: Cancel or an empty path means "skip" and "" is returned instead of an error.
+ask_file <- function(prompt, filters = NULL, optional = FALSE) {
   cat(prompt, "\n")
+  f <- ""
   if (interactive_ok) {
-    f <- tryCatch(file.choose(), error = function(e) "")
-    if (nzchar(f)) return(normalizePath(f))
+    f <- tryCatch({
+      if (.Platform$OS.type == "windows" && !is.null(filters)) {
+        r <- utils::choose.files(caption = sub("^Step [0-9] of [0-9]: ", "", prompt), filters = filters, multi = FALSE)
+        if (length(r) && !is.na(r[1])) r[1] else ""
+      } else file.choose()
+    }, error = function(e) "")
   }
-  f <- trimws(gsub("^['\"]|['\"]$", "", readline("  path: ")))
+  if (!nzchar(f)) {
+    if (optional) return("")
+    f <- trimws(gsub("^['\"]|['\"]$", "", readline("  path: ")))
+  }
+  if (!nzchar(f)) { if (optional) return(""); stop("No file selected.") }
   if (!file.exists(f)) stop("File not found: ", f)
   normalizePath(f)
 }
+flt_raw  <- rbind(c("Chromeleon peak table (*.txt, *.csv, *.xlsx)", "*.txt;*.csv;*.xlsx;*.xls"), c("All files (*.*)", "*.*"))
+flt_xlsx <- rbind(c("Excel workbook (*.xlsx)", "*.xlsx;*.xlsm;*.xls"), c("All files (*.*)", "*.*"))
 ask_choice <- function(prompt, choices, default = 1) {
   if (!interactive_ok) return(choices[default])
   cat("\n", prompt, "\n", sep = "")
@@ -71,15 +86,22 @@ ask_choice <- function(prompt, choices, default = 1) {
   unname(choices[if (is.na(k) || k < 1 || k > length(choices)) default else k])
 }
 
-raw_file <- if (length(args) >= 1) args[1] else ask_file("Step 1 of 2: select the measured-compound file (txt, csv or xlsx)", "raw")
-protocol_file <- if (length(args) >= 2) args[2] else ask_file("Step 2 of 2: select the protocol workbook (xlsx)", "protocol")
+raw_file <- if (length(args) >= 1) args[1] else ask_file("Step 1 of 2: select the measured-compound file (txt, csv or xlsx)", flt_raw)
+protocol_file <- if (length(args) >= 2) args[2] else ask_file("Step 2 of 2: select the protocol workbook (xlsx)", flt_xlsx)
 
-## optional pooling plan (written by run_pooling.R): from --pool-plan=, the settings, or asked here
+## optional pooling plan (written by run_pooling.R): from --pool-plan=, the settings (pool_plan), or a Browse dialog here
 if (is.null(pool_plan) && interactive_ok && length(args) < 3) {
-  cat("\nOptional: the pooling plan (xlsx from run_pooling.R) if the wells were pooled before injection.\n")
-  a <- trimws(gsub("^['\"]|['\"]$", "", readline("  path of the pooling plan (Enter if the samples were not pooled): ")))
-  if (nzchar(a)) { if (!file.exists(a)) stop("File not found: ", a); pool_plan <- normalizePath(a) }
+  yn <- ask_choice("Were the sample wells pooled before injection (pooling plan from run_pooling.R)?",
+                   c("No, every well was injected on its own" = "no", "Yes, browse for the pooling plan (xlsx)" = "yes"), default = 1)
+  if (identical(yn, "yes")) {
+    a <- ask_file("Select the pooling plan workbook (<study>_pooling_plan.xlsx)", flt_xlsx, optional = TRUE)
+    if (nzchar(a)) pool_plan <- a else cat("  No pooling plan selected, the samples are analysed as single wells.\n")
+  }
+} else if (!is.null(pool_plan)) {
+  if (!file.exists(pool_plan)) stop("Pooling plan not found: ", pool_plan)
+  pool_plan <- normalizePath(pool_plan)
 }
+if (!is.null(pool_plan)) cat("Pooling plan: ", pool_plan, "\n", sep = "")
 
 ## optional PRM raw files (Thermo .raw): from the command line (4th argument on) or asked here
 ev_files <- NULL
@@ -107,9 +129,9 @@ if (interactive_ok && length(args) < 3) {
   ov$model <- ask_choice("Regression model:",
                          c("Auto (linear, quadratic if justified)" = "auto", "Linear" = "linear", "Quadratic" = "quadratic", "Bilinear (two segments)" = "bilinear"),
                          default = match(base$model, c("auto", "linear", "quadratic", "bilinear")))
-  wchoices <- c("1/x^2" = "1/x2", "1/x" = "1/x", "None" = "none")
-  ov$weighting <- ask_choice("Weighting:", wchoices,
-                             default = match(c("1/x2", "1/x", "none")[match(base$weight_pow, c(2, 1, 0))], unname(wchoices)))
+  wchoices <- c("1/x^2 (1/Amount^2)" = "1/x2", "1/x (1/Amount)" = "1/x", "1/y^2 (1/Response^2)" = "1/y2", "1/y (1/Response)" = "1/y", "None" = "none")
+  wkey <- if (isTRUE(base$weight_pow == 0)) "none" else paste0("1/", if (identical(base$weight_var, "y")) "y" else "x", if (isTRUE(base$weight_pow == 2)) "2" else "")
+  ov$weighting <- ask_choice("Weighting (x = nominal amount, y = measured response):", wchoices, default = match(wkey, unname(wchoices), nomatch = 1))
   ov$papp_basis <- ask_choice("Headline Papp basis (both are always written):",
                               c("Peak area (mass balance)" = "area", "Concentration (dose C0)" = "conc"),
                               default = match(base$papp_basis, c("area", "conc")))

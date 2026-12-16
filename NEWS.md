@@ -1,5 +1,6 @@
 # PeptidePapp (development)
 
+- `run_app.R`: Yes/No question and a Browse dialog for the pooling plan (Cancel skips it), file-type filters in the dialogs on Windows, and 1/y and 1/y^2 in the weighting menu.
 - By-compound workbook: first sheet "Method" (extraction, standards, LC-MS/MS, data processing), second sheet "Calibration & PRM" (curve summary and PRM evidence table), then one sheet per compound.
 - Raw export: an injection or acquisition date/time column is read when present. The LC-MS analysis start and end appear on the Method sheet and in the report.
 * Calibration weighting can now use the measured response as well as the nominal amount: `weighting` accepts `1/y` and
