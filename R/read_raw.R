@@ -25,6 +25,7 @@ read_raw_peaks <- function(path) {
   unit <- names(sort(table(na.omit(d$units)), decreasing = TRUE))[1]
   if (is.null(unit) || is.na(unit) || !nzchar(unit)) unit <- "nM"
   pp_msg("Read ", nrow(d), " rows for ", dplyr::n_distinct(d$analyte), " peptides (", fmt, " format) from ", basename(path))
+  if (any(!is.na(d$acq_time))) pp_msg("   acquisition times found: ", format(min(d$acq_time, na.rm = TRUE), "%Y-%m-%d %H:%M"), " to ", format(max(d$acq_time, na.rm = TRUE), "%Y-%m-%d %H:%M"))
   list(data = d, unit = unit, format = fmt)
 }
 
@@ -62,6 +63,7 @@ parse_peak_blocks <- function(mats) {
         amount = num_clean(get("^amount")), theo = num_clean(get("^theo")),
         istd_area = num_clean(get("^istd ar")), raw_comment = get("^comment"), quant_ion = get("^quant"),
         vial = get("^vial"), inj_vol = num_clean(get("^volume")),
+        acq_time = parse_acq_time(get("inject(ion)?.*(date|time)|acqui|^date")),
         units = if (nzchar(unit)) unit else NA_character_)
     }
   }
@@ -87,7 +89,9 @@ parse_long_table <- function(m) {
     amount = num_clean(pick("amount")), theo = num_clean(pick("theoamt", "nominal", "theo")),
     istd_area = num_clean(pick("istdarea", "isarea", "ispeakarea")),
     raw_comment = pick("comment"), units = pick("units", "unit"),
-    vial = pick("vial", "position", "posn"), inj_vol = num_clean(pick("volume", "injectionvolume", "injvolume")))
+    vial = pick("vial", "position", "posn"), inj_vol = num_clean(pick("volume", "injectionvolume", "injvolume")),
+    acq_time = parse_acq_time(pick("injectiondatetime", "injectiondate", "injectiontime", "acquisitiondatetime", "acquisitiondate",
+                                   "acquisitiontime", "acqtime", "acqdate", "datetime", "date")))
   if (all(is.na(d$analyte)) || all(is.na(d$name)))
     stop("Long-format table needs at least the columns 'analyte' and 'injection name'.")
   if (all(is.na(d$inj_no))) d$inj_no <- seq_len(nrow(d))

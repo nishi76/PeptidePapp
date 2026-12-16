@@ -146,6 +146,9 @@ write_report <- function(file, papp, curves, curve_tbl, protocol, dat, checks, i
   info <- c(Study = study, Client = nz(md$study$client, ""), Analyst = nz(md$study$analyst, ""),
             `Sequence` = nz(md$study$sequence_name, ""), `Raw data` = basename(raw_file), `Protocol` = basename(protocol_file),
             `Report date` = format(Sys.Date(), "%d %B %Y"))
+  w <- fmt_window(lcms_window(dat, suppressWarnings(as.numeric(md$lcms_detail$run_time_min))))
+  if (!is.null(w)) info <- c(info[names(info) != "Report date"], `LC-MS analysis start` = w[["start"]], `LC-MS analysis end` = w[["end"]], info["Report date"])
+  else if (nzchar(nz(md$study$lcms_run_dates, ""))) info <- c(info[names(info) != "Report date"], `LC-MS run dates` = nz(md$study$lcms_run_dates, ""), info["Report date"])
   info <- info[nzchar(info)]
   TAB(data.frame(Item = names(info), Value = unname(info), stringsAsFactors = FALSE), size = 9)
 

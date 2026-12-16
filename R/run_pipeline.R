@@ -74,7 +74,8 @@ run_pipeline <- function(raw_file, protocol_file, out_dir = NULL, settings_file 
   pp_msg("6/7 writing workbooks")
   f_comp <- out(paste0(study, "_by_compound.xlsx")); f_sum <- out(paste0(study, "_Papp_summary.xlsx")); f_rep <- out(paste0(study, "_report.docx"))
   plot_dir <- file.path(out_dir, "figures"); dir.create(plot_dir, showWarnings = FALSE)
-  write_compound_workbook(dat, quant, curves, prot, s, f_comp, plot_dir = plot_dir, evidence_plots = ev$sheet_plots)
+  write_compound_workbook(dat, quant, curves, prot, s, f_comp, plot_dir = plot_dir, evidence_plots = ev$sheet_plots,
+                          curve_tbl = curve_tbl, evidence = ev)
   write_summary_workbook(papp, curves, curve_tbl, prot, dat, checks, istd, blank, off, s, f_sum, study = study, excl_used = ex$used, evidence = ev)
   f_fmt <- out(paste0(study, "_results_format.xlsx"))
   if (!isFALSE(s$formatted_output)) tryCatch(write_formatted_results(papp, dat, prot, s, f_fmt), error = function(e) { warning("Formatted results workbook not written: ", conditionMessage(e), call. = FALSE); f_fmt <<- NULL })

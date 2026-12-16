@@ -1,5 +1,7 @@
 # PeptidePapp (development)
 
+- By-compound workbook: first sheet "Method" (extraction, standards, LC-MS/MS, data processing), second sheet "Calibration & PRM" (curve summary and PRM evidence table), then one sheet per compound.
+- Raw export: an injection or acquisition date/time column is read when present. The LC-MS analysis start and end appear on the Method sheet and in the report.
 * Calibration weighting can now use the measured response as well as the nominal amount: `weighting` accepts `1/y` and
   `1/y2` (Chromeleon 1/Response and 1/Response^2) beside `1/x` and `1/x2`. The amount forms also accept the Chromeleon
   names `1/A`, `1/A2`, `1/Amount` and `1/Amount2`. Response weights use the observed response of each standard.
