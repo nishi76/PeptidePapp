@@ -36,3 +36,6 @@
 
 * First version: Chromeleon peak table and protocol workbook in; calibration, quantification, Papp on area and
   concentration basis, compound and summary workbooks, formatted results, Word report, optional PRM evidence.
+
+## TK concentration-time analysis (branch tk)
+- run_tk() and run_tk.R: Chromeleon raw data plus LIMS manifest give a sponsor-layout concentration workbook (Concentration, Method, Information, Summary), time statistics, NCA, calibration, sample detail and plots. Raw peak area, one curve per calibrator set with interpolation by injection order, DIL tags and per-subject dilution overrides, blank-based LLOQ check.
