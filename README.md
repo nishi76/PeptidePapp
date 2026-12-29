@@ -52,7 +52,7 @@ Analyst exclusions for single peptides: `excluded_points.csv` (analyte, inj_no, 
 Volumes come from the plate map titles, time 120 min and insert area 0.143 cm2 are settings. Both bases are always written; `papp_basis` picks the headline.
 
 ## Files
-One function group per file in `R/`: `utils`, `settings`, `read_raw`, `read_protocol`, `map_wells`, `calibration`, `quantify`, `papp`, `checks`, `plots`, `write_compound_workbook`, `write_summary_workbook`, `write_report`, `run_pipeline`; pooling in `pool_inputs`, `assign_mixes`, `plan_pools`, `backfill_pool_results` and `pooling_pipeline`. `run_app.R` and `run_pooling.R` source them. The folder also installs as an R package (`R CMD INSTALL .`).
+One function group per file in `R/`: `utils`, `settings`, `read_raw`, `read_protocol`, `map_wells`, `calibration`, `quantify`, `papp`, `checks`, `plots`, `write_compound_workbook`, `write_summary_workbook`, `write_report`, `run_pipeline`; TK in `tk` (launcher `run_tk.R`); pooling in `pool_inputs`, `assign_mixes`, `plan_pools`, `backfill_pool_results` and `pooling_pipeline`. `run_app.R` and `run_pooling.R` source them. The folder also installs as an R package (`R CMD INSTALL .`).
 
 ## Author
 Nishikant Wase, PhD, author and developer. Research Scientist, Thermo Fisher Scientific. ORCID [0000-0002-8955-3300](https://orcid.org/0000-0002-8955-3300). Contact: nishikant.wase@gmail.com.
@@ -82,3 +82,6 @@ In R, `citation("PeptidePapp")` prints the same entry, and `peptidepapp_about()`
 - Built for the apical to basal 96-well transwell design described in the Manual. Other plate layouts need changes in `read_protocol.R` and `map_wells.R`.
 - PRM evidence needs the Bioconductor package rawrr and its .NET reader; it has been exercised with a simulated backend and needs checking on your instrument files.
 - A PK assay type is planned and not part of this version.
+
+### Toxicokinetic (TK) concentration-time analysis
+`source("run_tk.R")` (two Browse dialogs) or `Rscript run_tk.R RawData.xlsx Manifest.xlsx --dil=3502:50 --lloq=10`. Input: a Chromeleon raw-data workbook (calibrators `CAL1-A` to `CAL12-B`, samples `<subject>_<hour>h` with an optional ` DIL50` or ` DIL100` suffix) and the LIMS shipping manifest. Output in `<study>_TK/`: `<study>_TK_concentrations.xlsx` in the sponsor layout (Concentration, Method, Information, Summary) with Time statistics, NCA, Calibration, Sample detail and Plots sheets, plus the figures as PNG. Quantification uses raw peak area, one curve per calibrator set with the two results interpolated by injection order (`--curve=A|B|combined` and `--response=ratio` are available), and an LLOQ that keeps the blank at or below 20% of the standard unless `--lloq=` is given.
