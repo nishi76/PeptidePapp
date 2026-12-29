@@ -389,6 +389,7 @@ tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, fi
   wb <- openxlsx::createWorkbook()
   hs <- openxlsx::createStyle(textDecoration = "bold", fgFill = "#D9E1F2", border = "Bottom", wrapText = TRUE, valign = "top")
   bd <- openxlsx::createStyle(textDecoration = "bold")
+  red_st <- openxlsx::createStyle(fontColour = "#9C0006", bgFill = "#FFC7CE", textDecoration = "bold")
   dt <- ct[, setdiff(names(ct), c(".blq", ".dil")), drop = FALSE]
   # Concentration
   openxlsx::addWorksheet(wb, "Concentration")
@@ -461,11 +462,17 @@ tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, fi
                      `Back-calculated (ng/mL)` = lv$backcalc, `Deviation (%)` = lv$bias_pct, `Within tolerance` = lv$pass, `Used in fit` = !lv$excluded, check.names = FALSE)
     openxlsx::writeData(wb, "Calibration", paste0("Calibration levels (responses averaged over the replicate standards; tolerance ", 100 * settings$tol_std, "% for deviation and %CV)"), startRow = r0, colNames = FALSE)
     openxlsx::addStyle(wb, "Calibration", bd, rows = r0, cols = 1)
-    openxlsx::writeData(wb, "Calibration", lt, startRow = r0 + 1, headerStyle = hs, na.string = ""); r0 <- r0 + nrow(lt) + 3
+    openxlsx::writeData(wb, "Calibration", lt, startRow = r0 + 1, headerStyle = hs, na.string = "")
+    bad <- which(!is.na(lt[["Deviation (%)"]]) & abs(lt[["Deviation (%)"]]) > 100 * settings$tol_std)
+    if (length(bad)) openxlsx::addStyle(wb, "Calibration", red_st, rows = r0 + 1 + bad, cols = match("Deviation (%)", names(lt)), gridExpand = TRUE, stack = TRUE)
+    r0 <- r0 + nrow(lt) + 3
   } else {
     cl <- dplyr::bind_rows(lapply(names(q$curves), function(k) { z <- q$curves[[k]]; z$data$curve <- k; z$data }))
     cl <- cl[, c("curve", "inj_no", "name", "nominal", "response", "backcalc", "bias_pct", "pass", "excluded")]; names(cl) <- c("Curve", "Inj.", "Standard", "Nominal (ng/mL)", "Response", "Back-calculated (ng/mL)", "Deviation (%)", "Within tolerance", "Dropped")
-    openxlsx::writeData(wb, "Calibration", cl, startRow = r0, headerStyle = hs, na.string = ""); r0 <- r0 + nrow(cl) + 3
+    openxlsx::writeData(wb, "Calibration", cl, startRow = r0, headerStyle = hs, na.string = "")
+    bad <- which(!is.na(cl[["Deviation (%)"]]) & abs(cl[["Deviation (%)"]]) > 100 * settings$tol_std)
+    if (length(bad)) openxlsx::addStyle(wb, "Calibration", red_st, rows = r0 + bad, cols = match("Deviation (%)", names(cl)), gridExpand = TRUE, stack = TRUE)
+    r0 <- r0 + nrow(cl) + 3
   }
   openxlsx::writeData(wb, "Calibration", "Blank check (reference blank against the lowest standard)", startRow = r0, colNames = FALSE); openxlsx::addStyle(wb, "Calibration", bd, rows = r0, cols = 1)
   openxlsx::writeData(wb, "Calibration", bchk, startRow = r0 + 1, headerStyle = hs, na.string = "")
