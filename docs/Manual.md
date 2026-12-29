@@ -6,7 +6,7 @@ author: "Nishikant Wase, PhD"
 
 # 1. Purpose
 
-PeptidePapp turns a Chromeleon peak table and a client protocol workbook into a complete apparent permeability (Papp) analysis for an apical to basal transwell assay. It maps each well to its peptide, builds a calibration curve per peptide, back-calculates the apical and basal wells, calculates Papp, runs quality checks, and writes a per-compound workbook, a summary workbook and a Word report.
+PeptidePapp turns a Chromeleon peak table and a client protocol workbook into a complete apparent permeability (Papp) analysis for an apical to basal transwell assay. It maps each well to its peptide, builds a calibration curve per peptide, back-calculates the apical and basal wells, calculates Papp, runs quality checks, and writes a per-compound workbook, a summary workbook and a Word report. A second launcher, `run_tk.R`, analyses toxicokinetic (TK) plasma concentration-time data from a dosed study (section 12).
 
 The assay design it assumes: 96-well format, one peptide per plate column, rows A to D apical (plate 1) and rows E to H basal (plate 2), apical well n paired with basal well n (A with E, B with F, C with G, D with H), standards prepared in mixes, one global internal standard.
 
@@ -27,6 +27,8 @@ res <- run_pipeline("raw.txt", "protocol.xlsx", out_dir = "out",
 ```
 
 Any setting in section 5 can be passed this way. `res` holds every table (`res$papp$summary`, `res$curve_tbl`, `res$quant`, `res$checks`) for further work in R.
+
+**Other launchers.** `run_pooling.R` plans pooled samples (section 11). `run_tk.R` analyses TK concentration-time data (section 12). Both source the files in `R/` in the same way as `run_app.R`.
 
 # 3. Input files
 
@@ -176,7 +178,7 @@ Defaults are in `inst/extdata/settings.yml`. Copy the lines you want to change i
 
 ## 6.1 By-compound workbook
 
-One sheet per peptide in protocol order. The columns are: Inj. No., Injection Name, Type, Level, Well Location (the Vial position exactly as exported, for example R:A10), Plate, Injection Volume, RT, Area, ISTD Area, Area Ratio (Area / ISTD Area), Theo. Amt, DIL factor, Calc. Conc. (before dilution), Final Conc. (after dilution), Rel. Dev. %, Status and Comment. Theo. Amt is the exported value for calibration standards; samples have none. Calc. Conc. and Final Conc. come from the curve fitted by this package. Rel. Dev. % = 100 * (Final Conc. - Theo. Amt) / Theo. Amt, for calibration standards only. The Chromeleon Amount, Concentration and RF columns are not reported, so they cannot be mistaken for the results of this package. Status holds the flag for wells and Accepted, Failed retained or Excluded for standards.
+The first sheet is **Method**, built from `method_details.yml` and the run (extraction, LC-MS/MS conditions, regression, acceptance limits, dilutions, gradient table). When the raw export has an injection time column, the sheet gives the LC-MS analysis start, end and span; the end is the start of the last injection plus the method run time. The second sheet is **Calibration & PRM**: the calibration summary of every peptide, then the PRM evidence table when raw files were given. One sheet per peptide follows, in protocol order. The columns are: Inj. No., Injection Name, Type, Level, Well Location (the Vial position exactly as exported, for example R:A10), Plate, Injection Volume, RT, Area, ISTD Area, Area Ratio (Area / ISTD Area), Theo. Amt, DIL factor, Calc. Conc. (before dilution), Final Conc. (after dilution), Rel. Dev. %, Status and Comment. Theo. Amt is the exported value for calibration standards; samples have none. Calc. Conc. and Final Conc. come from the curve fitted by this package. Rel. Dev. % = 100 * (Final Conc. - Theo. Amt) / Theo. Amt, for calibration standards only. The Chromeleon Amount, Concentration and RF columns are not reported, so they cannot be mistaken for the results of this package. Status holds the flag for wells and Accepted, Failed retained or Excluded for standards.
 
 To the right of the table: the model, equation, weighted R², LLOQ and ULOQ, standards used, the calibration and bias plots, and the internal standard plot of that sheet.
 
@@ -302,7 +304,85 @@ A peak of a peptide in a pool it was not placed in is kept as crosstalk, like a 
 | `pool_calibrator_dilution` | 9 | calibrator dilution matching the pools |
 | `pool_calibrator_diluent` | 50:50 PAPP buffer:plasma | written on the Calibrator_Prep sheet |
 
-# 12. Notes on scope
+# 12. Toxicokinetic (TK) concentration-time analysis
+
+`run_tk.R` turns one Chromeleon raw-data workbook and the LIMS shipping manifest into a concentration workbook for plasma samples from a dosed study. It uses the same calibration code as the permeability analysis and writes the workbook in the sponsor layout.
+
+## 12.1 Starting it
+
+- `source("run_tk.R")` opens two Browse dialogs: the raw-data workbook, then the manifest.
+- `Rscript run_tk.R RawData.xlsx Manifest.xlsx [--dil=3502:50,3503:50] [--lloq=10] [--curve=interpolate|A|B|combined] [--response=area|ratio] [--species=Rat]`.
+- As a function: `run_tk(raw_file, manifest_file, dil_overrides = c("3502" = 50), lloq = 10)`. It returns the concentration table, the time statistics, the NCA tables, the curves, the per-injection detail, the dilution table and the file paths.
+
+The output folder is `<study>_TK/` next to the raw file. The study is the Study ID of the manifest.
+
+## 12.2 Input files
+
+**Raw-data workbook.** The Chromeleon export, one analyte per file, read as in section 3.1. Calibrators are named `CAL<n>-<set>`, for example `CAL1-A` to `CAL12-A` run before the samples and `CAL1-B` to `CAL12-B` run after them. A calibrator whose Theo. Amt is missing (Chromeleon types a standard as Unknown when it is not recognised as one) takes the nominal of its level from the other set. Samples are named `<subject>_<hour>h`, with an optional suffix ` DIL50` or ` DIL100` for a sample that was diluted 50 or 100 times before analysis. Other injections (blanks, washes, matrix blanks) are ignored, apart from the blank check in 12.3. If a raw file holds more than one analyte, the first is used.
+
+**Manifest.** The first sheet of the LIMS shipping manifest. Header cells may contain line breaks. Samples are joined to the manifest by Subject and Hour Nominal. The columns used include Subject, Subject Alias, Subject Group, Dose, Dose Units, Route, Hour Nominal, Biological Matrix, Custom ID, Treatment ID and Time Text. A sample that is not in the manifest is reported and left out. A manifest row without a result prints "No result" in Comments.
+
+**Dilution.** The factor comes from the sample name. `dil_overrides` (or `--dil=`) supplies the factor for subjects whose names carry no tag. The Information sheet lists the factor of every animal and whether it came from a tag. When the animals of one dose group do not share one factor, the console says so.
+
+## 12.3 How the concentrations are calculated
+
+1. **Response.** The default is the raw peak area. The internal standard area often drifts across a TK sequence, and the Plots sheet shows it against injection number when its CV over calibrators and samples exceeds `is_cv_limit` (default 20%). `--response=ratio` uses the analyte to internal standard area ratio instead.
+2. **Curves.** Each calibrator set is fitted on its own with the weighting, model choice and acceptance rules of section 4.2. A sample result is the interpolation, by injection order, of its two back-calculated values: a sample injected next to set A is weighted towards the set A curve, one next to set B towards the set B curve. The Sample detail sheet gives both values, the weight and the ratio between them. With `--curve=A` or `--curve=B` one set is used; with `combined` all standards are fitted in one curve.
+3. **LLOQ and blank check.** For each set, the reference blank is the median area of the blank injections within 8 injections of the set (names starting MB, Blank or BLK, not the injection after the top standard). The LLOQ is the lowest standard whose area is at least 5 times that blank (blank at most 20% of the LLOQ response). The higher of the two sets is used, unless `--lloq=` is given. Standards below the LLOQ are left out of the fit. The Calibration sheet shows the blank check, and the console says when the LLOQ was raised.
+4. **Dilution and BLQ.** The back-calculated value is multiplied by the dilution factor. A result below the LLOQ multiplied by the factor is BLQ.
+5. **Re-injections.** When a sample was injected more than once, the last injection with a peak is reported, and Comments reads "Re-injected".
+6. **Flags.** ALOQ and CURVE_FAIL are carried into Comments as "Above ULOQ" and "Calibration not accepted". All flags are in the Sample detail sheet.
+
+## 12.4 The workbook
+
+`<study>_TK_concentrations.xlsx` has the four sheets of the sponsor layout and five more.
+
+| Sheet | Contents |
+|---|---|
+| Concentration | One row per manifest sample in the 57-column layout. Concentration (ng/mL) holds the dilution-corrected result or BLQ. Comments carry "BLQ < x ng/mL", "Diluted nX", "Re-injected", "Above ULOQ", "Calibration not accepted" and "No result". |
+| Method | The extraction and LC-MS/MS text from `method_details.yml` (the same file as the permeability workbook), the analysis start, end and span from the injection times, and the TK data-processing rules. Steps that belong to the permeability preparation are left out, and the sample and standard transfer prints TBD until it is entered. |
+| Information | Analytical location, injection dates, curve range, LLOQ and the dilution factor of every animal. |
+| Summary | Each animal by nominal time, then per group the Average, SD, %CV and N, and one concentration-time plot per group. BLQ and missing results are left out of the statistics. |
+| Time statistics | n, mean, SD, %CV, geometric mean, minimum and maximum by group and nominal time. |
+| NCA | Per animal and per dose group (below). |
+| Calibration | Curve summary of each set, the blank check and every standard with its back-calculated value and bias. |
+| Sample detail | Every sample injection with area, internal standard area, the result from each curve, the weight, the ratio of the two results, the flag and the acquisition time. |
+| Plots | Mean and SD curves (log and linear), dose-normalised mean curves, individual animals, the calibration curves and, when the internal standard varies, the internal standard area against injection number. |
+
+The figures are also written to `<study>_TK/` as PNG files.
+
+## 12.5 Non-compartmental analysis
+
+- AUC uses the linear-up, log-down trapezoid on nominal times. For extravascular routes the profile starts from zero at time 0. For intravenous routes the concentration at time 0 is extrapolated back from the first two points.
+- BLQ before the first quantifiable result counts as zero; later BLQ results are left out.
+- Cmax and Tmax are observed. Clast and Tlast belong to the last quantifiable result.
+- The terminal rate lambda_z comes from the best fit (largest adjusted R^2) of the last 3 to 6 points after Cmax, with a negative slope and an adjusted R^2 of at least `min_r2` (default 0.8). Half-life is ln 2 / lambda_z. AUCinf is AUClast + Clast / lambda_z, and the percentage extrapolated is reported.
+- CL (intravenous) or CL/F (other routes) is Dose x 10^6 / AUCinf in mL/h/kg, and Vz or Vz/F is that value divided by lambda_z in mL/kg. Both are given only when the dose unit starts with mg/kg.
+- Where no terminal slope qualifies, half-life, AUCinf, clearance and volume print NE (not estimable).
+- Cmax/Dose and AUClast/Dose are given for every animal. The group table gives the mean and SD of Cmax and AUClast, the median Tmax, the number of animals with a half-life and the group means of the other parameters.
+
+## 12.6 Arguments
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `dil_overrides` | none | Named numeric, dilution factor by subject, for samples without a DIL tag |
+| `curve_mode` | interpolate | interpolate, A, B or combined |
+| `response` | area | area or ratio |
+| `lloq` | from the blank check | LLOQ in ng/mL |
+| `is_cv_limit` | 20 | The internal standard plot is added above this CV (%) |
+| `min_r2` | 0.8 | Minimum adjusted R^2 of the terminal slope |
+| `species`, `location` | empty | Text for the Species column and the Information sheet |
+| `out_dir` | `<study>_TK` | Output folder |
+
+## 12.7 Limits
+
+- One analyte per raw file, and one study per run.
+- Times are the nominal hours of the manifest. The actual sampling date and time stay in the manifest and are not used in the NCA.
+- The two calibrator sets are treated as bracketing the samples. A drift that is not smooth between the sets is not corrected, and the ratio column of the Sample detail sheet shows how far apart the two curves are.
+- No QC samples are evaluated. Add the acceptance of QCs before the numbers are reported.
+- The NCA is for a sparse, serial profile per animal. Composite or sparse designs need a different method.
+
+# 13. Notes on scope
 
 - The package analyzes plates 1 and 2 of one study at a time.
 - One internal standard is assumed for all peptides.
