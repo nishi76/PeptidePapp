@@ -106,8 +106,8 @@ method_table <- function(settings, protocol = NULL, curve_tbl = NULL, dat = NULL
 }
 
 #' @noRd
-write_method_sheet <- function(wb, settings, protocol, curve_tbl, dat = NULL, sheet = "Method") {
-  mt <- method_table(settings, protocol, curve_tbl, dat)
+write_method_sheet <- function(wb, settings, protocol, curve_tbl, dat = NULL, sheet = "Method", mt = NULL) {
+  if (is.null(mt)) mt <- method_table(settings, protocol, curve_tbl, dat)
   addWorksheet(wb, sheet)
   writeData(wb, sheet, "Method", startRow = 1, startCol = 1)
   addStyle(wb, sheet, createStyle(textDecoration = "bold", fontSize = 14), rows = 1, cols = 1)

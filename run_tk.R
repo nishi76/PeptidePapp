@@ -24,10 +24,10 @@ app_dir <- local({
   normalizePath(p)
 })
 options(PeptidePapp.root = app_dir)
-need <- c("dplyr", "tidyr", "ggplot2", "readxl", "openxlsx", "tibble", "scales", "stringr", "purrr")
+need <- c("dplyr", "tidyr", "ggplot2", "readxl", "openxlsx", "tibble", "scales", "stringr", "purrr", "yaml")
 miss <- need[!vapply(need, requireNamespace, logical(1), quietly = TRUE)]
 if (length(miss)) { message("Installing missing packages: ", paste(miss, collapse = ", ")); install.packages(miss) }
-suppressPackageStartupMessages(for (p in c("dplyr", "tidyr", "ggplot2")) library(p, character.only = TRUE))
+suppressPackageStartupMessages(for (p in c("dplyr", "tidyr", "ggplot2", "openxlsx")) library(p, character.only = TRUE))
 for (f in sort(list.files(file.path(app_dir, "R"), pattern = "\\.R$", full.names = TRUE))) source(f)
 
 args <- commandArgs(TRUE)

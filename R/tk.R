@@ -289,9 +289,47 @@ tk_is_figure <- function(raw, q, analyte, file) {
   invisible(file)
 }
 
+#' Method rows for the TK workbook: the extraction and LC-MS/MS sections come from method_details.yml (the same text as the
+#' permeability workbook); steps that belong to the permeability preparation are left out and the sample transfer is
+#' marked TBD. Study and data-processing rows describe the TK run.
+#' @noRd
+tk_method_table <- function(settings, raw, analyte, q, istats, study = "") {
+  mt <- method_table(settings, NULL, NULL, data.frame(acq_time = raw$acq_time))
+  perm <- "apical|basolateral|30 uM|Prepare calibration|Papp buffer"
+  drop_items <- c("Calibrator matrix", "Apical diluent", "Internal standard", "Calibration standards", "Calibration levels (nM)")
+  mt <- mt[mt$Section %in% c("Sample extraction", "LC-MS/MS"), ]
+  mt <- mt[!(mt$Item %in% drop_items | grepl("^Dilution step", mt$Item) | (grepl("^Step ", mt$Item) & grepl(perm, mt$Value, ignore.case = TRUE)) |
+               (mt$Item == "Reagents" & FALSE)), ]
+  ri <- which(mt$Item == "Reagents"); mt$Value[ri] <- sub("^50:50 plasma:Papp buffer; ", "", mt$Value[ri])
+  st <- which(grepl("^Step ", mt$Item)); mt$Item[st] <- paste0("Step ", seq_along(st))
+  mk <- function(sec, items, vals) data.frame(Section = sec, Item = items, Value = vals, kind = "row", stringsAsFactors = FALSE)
+  hd <- function(sec) data.frame(Section = sec, Item = "", Value = "", kind = "head", stringsAsFactors = FALSE)
+  fm <- function(x) format(round(x), big.mark = ",")
+  stdy <- rbind(hd("Study"), mk("Study", c("Study", "Analyte", "Assay"), c(study, analyte, "Toxicokinetic concentration-time analysis of plasma samples")))
+  tr <- which(mt$Section == "Sample extraction" & grepl("^Step 1$", mt$Item))
+  xfer <- mk("Sample extraction", "Sample and standard transfer", "TBD")
+  proc <- rbind(hd("Data processing"), mk("Data processing",
+    c("Response", "Regression", "Calibrator sets", "Internal standard", "Acceptance", "LLOQ and range", "Dilution", "Re-injection", "BLQ", "NCA"),
+    c(paste0("Peak area of ", analyte, "; no internal-standard correction."),
+      paste0(settings$model, " model chosen per curve, weighting ", weight_label(settings)),
+      if (q$mode == "interpolate") paste0("Sets ", paste(q$sets, collapse = " and "), " were fitted separately; each sample result is the interpolation, by injection order, of the two curve results.") else paste0("Curve mode: ", q$mode),
+      sprintf("Area varied between injections (median %s, range %s to %s, CV %s%%; set %s median %s, set %s median %s), so the area was used without correction.", fm(istats$all_med), fm(istats$all_min), fm(istats$all_max), round(istats$all_cv), q$sets[1], fm(istats$a_med), q$sets[length(q$sets)], fm(istats$b_med)),
+      paste0("Standards within ", 100 * settings$tol_std, "% of nominal (", 100 * (settings$tol_lloq %||% settings$tol_std), "% at the LLOQ); failing standards dropped one at a time."),
+      paste0("LLOQ ", signif(q$lloq, 4), " ng/mL (lowest accepted standard that gives at least 5 times the blank area); ULOQ ", signif(q$uloq, 4), " ng/mL."),
+      "Samples named DIL<n> were diluted n-fold before analysis; the reported concentration is the back-calculated value multiplied by n, and BLQ is judged against the LLOQ multiplied by n.",
+      "The last injection with a peak is reported.",
+      "BLQ values are left out of means and SDs; before the first quantifiable result they count as zero in AUC.",
+      "Linear-up log-down trapezoid; terminal slope from the best 3 to 6 points after Cmax (adjusted R2 at least 0.8); AUCinf = AUClast + Clast/lambda_z; CL/F in mL/h/kg for doses in mg/kg.")))
+  sx <- mt[mt$Section == "Sample extraction", ]; lx <- mt[mt$Section == "LC-MS/MS", ]
+  i1 <- which(grepl("^Step 1$", sx$Item))
+  sx <- if (length(i1)) rbind(sx[seq_len(i1[1] - 1), ], xfer, sx[i1[1]:nrow(sx), ]) else rbind(sx, xfer)
+  rownames(sx) <- NULL
+  rbind(stdy, sx, lx, proc)
+}
+
 # Workbook ----------------------------------------------------------------------------------------------
 #' @noRd
-tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, figs, calfig, man, raw_info, dil_tbl, settings, species, location, bchk, isfig = NULL) {
+tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, figs, calfig, man, raw_info, dil_tbl, settings, species, location, bchk, isfig = NULL, raw = NULL) {
   wb <- openxlsx::createWorkbook()
   hs <- openxlsx::createStyle(textDecoration = "bold", fgFill = "#D9E1F2", border = "Bottom", wrapText = TRUE, valign = "top")
   bd <- openxlsx::createStyle(textDecoration = "bold")
@@ -302,22 +340,8 @@ tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, fi
   bl <- which(ct$.blq)
   for (i in bl) openxlsx::writeData(wb, "Concentration", "BLQ", startCol = which(names(dt) == "Concentration (ng/mL)"), startRow = i + 1, colNames = FALSE)
   openxlsx::setColWidths(wb, "Concentration", cols = seq_along(dt), widths = "auto"); openxlsx::freezePane(wb, "Concentration", firstRow = TRUE)
-  # Method
-  openxlsx::addWorksheet(wb, "Method")
-  ml <- c("Analytical method summary", "",
-          "Extraction method: to be entered (not part of the raw data or the manifest).",
-          "",
-          paste0("Quantification: LC-MS/MS peak area of ", analyte, " against a ", q$mode, " calibration; no internal-standard correction."),
-          sprintf("Reason: the internal standard area varied between injections (median %s, range %s to %s, CV %s%%; median %s in calibrators set %s and %s in set %s).",
-                  format(round(istats$all_med), big.mark = ","), format(round(istats$all_min), big.mark = ","), format(round(istats$all_max), big.mark = ","), round(istats$all_cv), format(round(istats$a_med), big.mark = ","), q$sets[1], format(round(istats$b_med), big.mark = ","), q$sets[length(q$sets)]),
-          paste0("Regression: ", settings$model, " model chosen per curve, weighting ", weight_label(settings), "; standards failing ", 100 * settings$tol_std, "% (", 100 * settings$tol_lloq, "% at the LLOQ) are dropped one at a time."),
-          if (q$mode == "interpolate") paste0("Calibrator sets ", paste(q$sets, collapse = " and "), " were fitted separately. Each sample result is the interpolation, by injection order, of the results from the two curves.") else NULL,
-          paste0("Curve range ", signif(q$lloq, 4), " to ", signif(q$uloq, 4), " ng/mL; LLOQ ", signif(q$lloq, 4), " ng/mL (lowest standard accepted in every curve and at least 5 times the blank area)."),
-          "Dilution: samples named DIL<n> were diluted n-fold before analysis; the reported concentration is the back-calculated value multiplied by n. BLQ is judged against the LLOQ multiplied by the dilution factor.",
-          "Re-injected samples: the last injection with a peak is reported.",
-          "BLQ values are left out of means and standard deviations; before the first quantifiable result they count as zero in AUC.",
-          "NCA: linear-up, log-down trapezoid; terminal slope from the best 3 to 6 points after Cmax (adjusted R2 of at least 0.8); AUCinf = AUClast + Clast / lambda_z; CL or CL/F in mL/h/kg for doses in mg/kg.")
-  openxlsx::writeData(wb, "Method", data.frame(Method = ml[!is.na(ml)]), colNames = FALSE); openxlsx::setColWidths(wb, "Method", 1, 160)
+  # Method (extraction and LC-MS/MS text from method_details.yml)
+  write_method_sheet(wb, settings, NULL, NULL, sheet = "Method", mt = tk_method_table(settings, raw, analyte, q, istats, as.character(ct[["Study"]][1])))
   # Information
   openxlsx::addWorksheet(wb, "Information")
   inj <- raw_info$acq
@@ -450,7 +474,7 @@ run_tk <- function(raw_file, manifest_file, dil_overrides = NULL, out_dir = NULL
   isfig <- NULL
   if (is.finite(istats$all_cv) && istats$all_cv > is_cv_limit) { isfig <- file.path(out_dir, paste0(study, "_TK_internal_standard.png")); tk_is_figure(raw, q, analyte, isfig) }
   wb_file <- file.path(out_dir, paste0(study, "_TK_concentrations.xlsx"))
-  tk_write_workbook(wb_file, ct, tstat, nca, ncag, q, analyte, istats, figs, calfig, man, list(acq = raw$acq_time[!is.na(raw$acq_time)]), dt, settings, species, location, bchk, isfig)
+  tk_write_workbook(wb_file, ct, tstat, nca, ncag, q, analyte, istats, figs, calfig, man, list(acq = raw$acq_time[!is.na(raw$acq_time)]), dt, settings, species, location, bchk, isfig, raw)
   pp_msg("Written ", wb_file)
   invisible(list(concentrations = ct, time_stats = tstat, nca = nca, nca_group = ncag, curves = q$curves, samples = q$samples, dilution = dt, files = c(workbook = wb_file, unlist(figs), calibration = calfig, internal_standard = isfig)))
 }
