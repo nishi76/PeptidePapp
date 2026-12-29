@@ -184,6 +184,47 @@ multiplied by the plan's back-calculation factor, pre-dilution x pooling factor 
 replaces `dil_apical` and `dil_basal` for pooled wells. The summary workbook gets a Pooling sheet and the report a
 Pooled samples section.
 
+# Toxicokinetic (TK) concentration-time analysis
+
+`run_tk()` (or `run_tk.R`) turns a Chromeleon raw-data workbook and the LIMS shipping manifest into a concentration
+workbook for dosed plasma samples. Calibrators are named `CAL<n>-A` and `CAL<n>-B`, one set before and one after the
+samples. Samples are named `<subject>_<hour>h`; the suffix ` DIL50` or ` DIL100` marks a sample diluted 50 or 100
+times. Samples are joined to the manifest by subject and nominal hour.
+
+```{r tk, eval = FALSE}
+res <- run_tk("RawData.xlsx", "Manifest.xlsx",
+              dil_overrides = c("3502" = 50),   # subjects whose names carry no DIL tag
+              lloq = 10)                        # ng/mL; default is set from the blank area
+res$nca_group
+```
+
+The response is the raw peak area, because the internal standard area often drifts across a TK sequence
+(`response = "ratio"` restores the analyte to internal standard ratio). With `curve_mode = "interpolate"` each
+calibrator set is fitted on its own, with the same weighting and acceptance rules as the permeability work, and the
+result of a sample is the interpolation, by injection order, of its two back-calculated values. `curve_mode` also
+accepts `"A"`, `"B"` and `"combined"`. The LLOQ is the lowest standard whose area is at least five times the median
+blank area near its set; standards below it are left out of the fit. Back-calculated values are multiplied by the
+dilution factor, and BLQ is judged against the LLOQ multiplied by that factor. When an injection has no peak and the
+sample was injected again, the last injection with a peak is reported.
+
+The workbook `<study>_TK/<study>_TK_concentrations.xlsx` has the sheets of the sponsor layout and five more:
+
+| Sheet | Contents |
+|---|---|
+| Concentration | One row per manifest sample in the 57-column layout; BLQ, dilution and re-injection in Comments |
+| Method | Extraction and LC-MS/MS text from `method_details.yml`, plus the TK data-processing rules |
+| Information | Injection dates, curve range, LLOQ, dilution factor of every animal |
+| Summary | Each animal by nominal time, then group average, SD, %CV and N, with one plot per group |
+| Time statistics | n, mean, SD, %CV, geometric mean, minimum and maximum by group and time |
+| NCA | Per animal and per group: Cmax, Tmax, AUClast, terminal slope, half-life, AUCinf, CL/F, Vz/F, dose-normalised Cmax and AUC |
+| Calibration | Curve summary, blank check, every standard with its back-calculated value and bias |
+| Sample detail | Both curve results, the weight between them, flags and acquisition time for every injection |
+| Plots | Mean curves (log and linear), dose-normalised curves, individual animals, calibration curves, and the internal standard area against injection number when its CV is above `is_cv_limit` (default 20%) |
+
+The non-compartmental analysis uses the linear-up, log-down trapezoid. The terminal slope comes from the best 3 to 6
+points after Cmax with an adjusted R^2 of at least 0.8; where no slope qualifies, half-life, AUCinf and clearance are
+reported as not estimable. CL/F and Vz/F are given in mL/h/kg when the dose unit is mg/kg.
+
 # Optional PRM evidence
 
 Thermo `.raw` files add a PRM trace, the apex MS2 spectrum and an evidence PDF for every peptide. The reader is the Bioconductor package `r Biocpkg("rawrr")`.

@@ -44,6 +44,29 @@ After the two input files, `run_app.R` asks for Thermo .raw files with the PRM a
 2. Inject each pool under its pool name (for example `Pool_1_A`).
 3. Run `Rscript run_app.R raw.txt protocol.xlsx --pool-plan=<study>_pooling_plan.xlsx`, or give the plan when the app asks. Pooled results are mapped back to their wells and multiplied by the plan's back-calculation factor (pilot: apical 100x, basal 1x). See Manual section 11.
 
+# Optional: toxicokinetic (TK) concentration-time analysis
+
+Plasma samples from a dosed study (for example three dose groups with five time points per animal) have their own launcher. It needs two files.
+
+1. **Chromeleon raw-data workbook.** Calibrators named `CAL1-A` to `CAL12-A` and `CAL1-B` to `CAL12-B` (set A before the samples, set B after), and samples named `<subject>_<hour>h`. A suffix ` DIL50` or ` DIL100` in a sample name means that sample was diluted 50 or 100 times.
+2. **LIMS shipping manifest.** The Watson manifest workbook with Subject, Subject Group, Dose, Route and Hour Nominal.
+
+Run it:
+
+1. Run `source("run_tk.R")` and pick the two files, or use `Rscript run_tk.R RawData.xlsx Manifest.xlsx`.
+2. Add `--dil=3502:50` for animals whose sample names carry no DIL tag. Add `--lloq=10` to set the LLOQ yourself (ng/mL).
+3. Open `<study>_TK/<study>_TK_concentrations.xlsx`.
+
+The workbook follows the sponsor layout: **Concentration** (one row per sample, BLQ and dilution noted in Comments), **Method** (extraction and LC-MS/MS text from `method_details.yml`), **Information** (injection dates, curve range, LLOQ and the dilution factor for every animal) and **Summary** (each animal by time, then group average, SD, %CV and N, with one plot per group). Added sheets are **Time statistics**, **NCA** (Cmax, Tmax, AUClast, half-life, AUCinf, CL/F, Vz/F and dose-normalised values), **Calibration**, **Sample detail** and **Plots**. The Plots sheet holds the mean concentration-time curves (log and linear), the dose-normalised curves, the individual animals, the calibration curves and, when the internal standard varies by more than 20% CV, the internal standard area against injection order.
+
+What to check first:
+
+- **Response.** TK results use the raw peak area. Use `--response=ratio` only when the internal standard is stable; the internal standard plot shows which case you are in.
+- **Calibrator sets.** Each set is fitted on its own and each sample result is interpolated between the two curves by injection order. The Sample detail sheet shows both results. Use `--curve=A`, `--curve=B` or `--curve=combined` to change this.
+- **LLOQ.** The default is the lowest standard that gives at least five times the blank area. The Calibration sheet shows the blank check.
+- **Dilution.** The Information sheet lists the dilution factor of every animal. A group with mixed factors gets a message in the console.
+- **Method sheet.** The sample transfer step prints TBD until it is entered in `method_details.yml`.
+
 # The three decisions that matter most
 
 - **Response.** Use `ratio` when the internal standard is stable. Switch to `area` when it is not. The Run quality plot and the internal standard plot on each compound sheet show which case you are in.
