@@ -269,9 +269,29 @@ tk_calibration_figure <- function(q, analyte, file) {
   ggplot2::ggsave(file, p, width = 6.5, height = 4.5, dpi = 150, bg = "white")
 }
 
+#' Internal standard area against injection order, for the calibrators and the samples
+#' @noRd
+tk_is_figure <- function(raw, q, analyte, file) {
+  d <- raw[is.finite(raw$istd_area) & (grepl("^CAL[ _]?[0-9]+", trimws(raw$name), ignore.case = TRUE) | raw$name %in% q$samples$name), ]
+  cal <- grepl("^CAL[ _]?[0-9]+", trimws(d$name), ignore.case = TRUE)
+  set <- toupper(sub("^CAL[ _]?[0-9]+[-_ ]?", "", trimws(d$name), ignore.case = TRUE)); set[set == ""] <- "A"
+  d$kind <- ifelse(cal, paste("Calibrators", set), "Samples")
+  d$kind <- factor(d$kind, levels = c(sort(unique(d$kind[cal])), "Samples"))
+  med <- tapply(d$istd_area, d$kind, median); cvs <- tapply(d$istd_area, d$kind, function(v) 100 * sd(v) / mean(v))
+  lab <- paste0(names(med), ": median ", format(round(med), big.mark = ","), ", CV ", round(cvs), "%")
+  d$lab <- factor(lab[as.integer(d$kind)], levels = lab)
+  p <- ggplot2::ggplot(d, ggplot2::aes(inj_no, istd_area, colour = lab)) + ggplot2::geom_point(size = 2) +
+    ggplot2::geom_hline(yintercept = median(d$istd_area), linetype = 2, colour = "grey40") +
+    ggplot2::scale_y_continuous(labels = scales::label_comma(), limits = c(0, NA)) +
+    ggplot2::labs(title = paste0("Internal standard area, ", analyte), subtitle = paste0("All injections: median ", format(round(median(d$istd_area)), big.mark = ","), ", CV ", round(100 * sd(d$istd_area) / mean(d$istd_area)), "% (dashed line = median)"),
+                  x = "Injection number", y = "Internal standard peak area", colour = NULL) + tk_theme() + ggplot2::guides(colour = ggplot2::guide_legend(ncol = 1))
+  ggplot2::ggsave(file, p, width = 6.5, height = 4.8, dpi = 150, bg = "white")
+  invisible(file)
+}
+
 # Workbook ----------------------------------------------------------------------------------------------
 #' @noRd
-tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, figs, calfig, man, raw_info, dil_tbl, settings, species, location, bchk) {
+tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, figs, calfig, man, raw_info, dil_tbl, settings, species, location, bchk, isfig = NULL) {
   wb <- openxlsx::createWorkbook()
   hs <- openxlsx::createStyle(textDecoration = "bold", fgFill = "#D9E1F2", border = "Bottom", wrapText = TRUE, valign = "top")
   bd <- openxlsx::createStyle(textDecoration = "bold")
@@ -367,6 +387,8 @@ tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, fi
   openxlsx::insertImage(wb, "Plots", figs$mean_lin, width = 7, height = 4.8, startRow = 2, startCol = 13, units = "in", dpi = 150)
   openxlsx::insertImage(wb, "Plots", figs$dose_norm, width = 7, height = 4.8, startRow = 28, startCol = 1, units = "in", dpi = 150)
   openxlsx::insertImage(wb, "Plots", figs$individual, width = 12, height = 4.6 * 12 / 12, startRow = 54, startCol = 1, units = "in", dpi = 150)
+  openxlsx::insertImage(wb, "Plots", calfig, width = 6.5, height = 4.5, startRow = 80, startCol = 1, units = "in", dpi = 150)
+  if (!is.null(isfig)) openxlsx::insertImage(wb, "Plots", isfig, width = 6.5, height = 4.8, startRow = 80, startCol = 13, units = "in", dpi = 150)
   openxlsx::saveWorkbook(wb, file, overwrite = TRUE)
   invisible(file)
 }
@@ -381,11 +403,12 @@ tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, fi
 #' @param response "area" (default) or "ratio" (analyte area over internal standard area).
 #' @param species,location Text for the Species column and the Information sheet.
 #' @param min_r2 Minimum adjusted R2 for the terminal slope.
+#' @param is_cv_limit The internal standard plot is added to the Plots sheet when the CV of the internal standard area over calibrators and samples exceeds this percentage (default 20).
 #' @param lloq LLOQ in ng/mL; default the highest of the curve LLOQs and the level that keeps the blank at or below 20% of the standard.
 #' @return list with the concentration table, statistics, NCA, curves and file paths
 #' @export
 run_tk <- function(raw_file, manifest_file, dil_overrides = NULL, out_dir = NULL, curve_mode = "interpolate", response = c("area", "ratio"), species = NA_character_,
-                   location = "", min_r2 = 0.8, lloq = NULL, settings = NULL) {
+                   location = "", min_r2 = 0.8, lloq = NULL, is_cv_limit = 20, settings = NULL) {
   response <- match.arg(response)
   if (is.null(settings)) settings <- load_settings(NULL)
   rd <- read_raw_peaks(raw_file); raw <- rd$data
@@ -424,8 +447,10 @@ run_tk <- function(raw_file, manifest_file, dil_overrides = NULL, out_dir = NULL
   ia <- raw$istd_area[is.finite(raw$istd_area) & grepl(paste0("^CAL[ _]?[0-9]+[-_ ]?", q$sets[1], "$"), raw$name, ignore.case = TRUE)]
   ib <- raw$istd_area[is.finite(raw$istd_area) & grepl(paste0("^CAL[ _]?[0-9]+[-_ ]?", q$sets[length(q$sets)], "$"), raw$name, ignore.case = TRUE)]
   istats <- list(all_med = median(isn), all_min = min(isn), all_max = max(isn), all_cv = 100 * sd(isn) / mean(isn), a_med = median(ia), b_med = median(ib))
+  isfig <- NULL
+  if (is.finite(istats$all_cv) && istats$all_cv > is_cv_limit) { isfig <- file.path(out_dir, paste0(study, "_TK_internal_standard.png")); tk_is_figure(raw, q, analyte, isfig) }
   wb_file <- file.path(out_dir, paste0(study, "_TK_concentrations.xlsx"))
-  tk_write_workbook(wb_file, ct, tstat, nca, ncag, q, analyte, istats, figs, calfig, man, list(acq = raw$acq_time[!is.na(raw$acq_time)]), dt, settings, species, location, bchk)
+  tk_write_workbook(wb_file, ct, tstat, nca, ncag, q, analyte, istats, figs, calfig, man, list(acq = raw$acq_time[!is.na(raw$acq_time)]), dt, settings, species, location, bchk, isfig)
   pp_msg("Written ", wb_file)
-  invisible(list(concentrations = ct, time_stats = tstat, nca = nca, nca_group = ncag, curves = q$curves, samples = q$samples, dilution = dt, files = c(workbook = wb_file, unlist(figs), calibration = calfig)))
+  invisible(list(concentrations = ct, time_stats = tstat, nca = nca, nca_group = ncag, curves = q$curves, samples = q$samples, dilution = dt, files = c(workbook = wb_file, unlist(figs), calibration = calfig, internal_standard = isfig)))
 }
