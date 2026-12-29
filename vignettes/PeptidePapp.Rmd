@@ -194,16 +194,23 @@ times. Samples are joined to the manifest by subject and nominal hour.
 ```{r tk, eval = FALSE}
 res <- run_tk("RawData.xlsx", "Manifest.xlsx",
               dil_overrides = c("3502" = 50),   # subjects whose names carry no DIL tag
-              lloq = 10)                        # ng/mL; default is set from the blank area
+              response = "area",                # or "ratio"
+              model = "linear",                 # or "quadratic"
+              weighting = "1/x2",               # 1/amount^2; "1/y2" is 1/response^2
+              tolerance = 0.35)                 # deviation from nominal, LLOQ and replicate %CV
 res$nca_group
 ```
 
-The response is the raw peak area, because the internal standard area often drifts across a TK sequence
-(`response = "ratio"` restores the analyte to internal standard ratio). With `curve_mode = "interpolate"` each
-calibrator set is fitted on its own, with the same weighting and acceptance rules as the permeability work, and the
-result of a sample is the interpolation, by injection order, of its two back-calculated values. `curve_mode` also
-accepts `"A"`, `"B"` and `"combined"`. The LLOQ is the lowest standard whose area is at least five times the median
-blank area near its set; standards below it are left out of the fit. Back-calculated values are multiplied by the
+The response is the peak area (`response = "area"`) or the analyte to internal standard area ratio (`"ratio"`). The
+internal standard area often drifts across a TK sequence, and the Plots sheet shows it against injection number when
+its CV exceeds `is_cv_limit` (default 20%). With `curve_mode = "average"` the responses of the replicate standards (the
+calibrator sets A and B) are averaged at each level and one regression, linear or quadratic with 1/amount^2 or
+1/response^2 weighting, is fitted to the level means. A level fails when its back-calculated value is more than
+`tolerance` (default 35%) from nominal, and the curve fails when the replicate %CV of a used level exceeds the same
+tolerance (`cv_action = "exclude"` removes such levels from the fit instead). `curve_mode` also accepts
+`"interpolate"` (each set fitted on its own, results interpolated by injection order), `"A"`, `"B"` and `"combined"`.
+The calibration plot carries the equation and the weighted R^2. The LLOQ is the lowest accepted level unless `lloq` is
+given; the Calibration sheet holds a blank check. Back-calculated values are multiplied by the
 dilution factor, and BLQ is judged against the LLOQ multiplied by that factor. When an injection has no peak and the
 sample was injected again, the last injection with a peak is reported.
 

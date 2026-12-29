@@ -54,16 +54,16 @@ Plasma samples from a dosed study (for example three dose groups with five time 
 Run it:
 
 1. Run `source("run_tk.R")` and pick the two files, or use `Rscript run_tk.R RawData.xlsx Manifest.xlsx`.
-2. Add `--dil=3502:50` for animals whose sample names carry no DIL tag. Add `--lloq=10` to set the LLOQ yourself (ng/mL).
+2. The script asks for the response (peak area or peak area ratio), the regression (linear or quadratic), the weighting (1/amount² or 1/response²) and the tolerance (default 35%). Press Enter to keep a default. Add `--dil=3502:50` for animals whose sample names carry no DIL tag, and `--lloq=10` to set the LLOQ yourself (ng/mL).
 3. Open `<study>_TK/<study>_TK_concentrations.xlsx`.
 
 The workbook follows the sponsor layout: **Concentration** (one row per sample, BLQ and dilution noted in Comments), **Method** (extraction and LC-MS/MS text from `method_details.yml`), **Information** (injection dates, curve range, LLOQ and the dilution factor for every animal) and **Summary** (each animal by time, then group average, SD, %CV and N, with one plot per group). Added sheets are **Time statistics**, **NCA** (Cmax, Tmax, AUClast, half-life, AUCinf, CL/F, Vz/F and dose-normalised values), **Calibration**, **Sample detail** and **Plots**. The Plots sheet holds the mean concentration-time curves (log and linear), the dose-normalised curves, the individual animals, the calibration curves and, when the internal standard varies by more than 20% CV, the internal standard area against injection order.
 
 What to check first:
 
-- **Response.** TK results use the raw peak area. Use `--response=ratio` only when the internal standard is stable; the internal standard plot shows which case you are in.
-- **Calibrator sets.** Each set is fitted on its own and each sample result is interpolated between the two curves by injection order. The Sample detail sheet shows both results. Use `--curve=A`, `--curve=B` or `--curve=combined` to change this.
-- **LLOQ.** The default is the lowest standard that gives at least five times the blank area. The Calibration sheet shows the blank check.
+- **Response.** Peak area only or the analyte to internal standard ratio. The internal standard plot on the Plots sheet (added when its CV exceeds 20%) shows which one the run supports.
+- **Calibration curve.** The responses of the two calibrator sets are averaged at each level and one regression is fitted to the level means. A level whose replicate %CV exceeds the tolerance fails the curve, and every sample then reads "Calibration not accepted" in Comments. `--cv-action=exclude` removes those levels from the fit instead. The calibration plot shows the equation and R².
+- **LLOQ.** The lowest accepted level. The Calibration sheet shows a blank check; a console message appears when the blank is above 20% of the LLOQ response.
 - **Dilution.** The Information sheet lists the dilution factor of every animal. A group with mixed factors gets a message in the console.
 - **Method sheet.** The sample transfer step prints TBD until it is entered in `method_details.yml`.
 

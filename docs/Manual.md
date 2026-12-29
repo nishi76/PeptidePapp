@@ -311,8 +311,8 @@ A peak of a peptide in a pool it was not placed in is kept as crosstalk, like a 
 ## 12.1 Starting it
 
 - `source("run_tk.R")` opens two Browse dialogs: the raw-data workbook, then the manifest.
-- `Rscript run_tk.R RawData.xlsx Manifest.xlsx [--dil=3502:50,3503:50] [--lloq=10] [--curve=interpolate|A|B|combined] [--response=area|ratio] [--species=Rat]`.
-- As a function: `run_tk(raw_file, manifest_file, dil_overrides = c("3502" = 50), lloq = 10)`. It returns the concentration table, the time statistics, the NCA tables, the curves, the per-injection detail, the dilution table and the file paths.
+- `Rscript run_tk.R RawData.xlsx Manifest.xlsx [--response=area|ratio] [--model=linear|quadratic] [--weighting=1/x2|1/y2] [--tol=35] [--cv-action=flag|exclude] [--curve=average|interpolate|A|B|combined] [--dil=3502:50,3503:50] [--lloq=10] [--species=Rat]`. Without these options the dialog version asks for the response, regression, weighting and tolerance; Enter keeps the default.
+- As a function: `run_tk(raw_file, manifest_file, dil_overrides = c("3502" = 50), response = "area", model = "linear", weighting = "1/x2", tolerance = 0.35)`. It returns the concentration table, the time statistics, the NCA tables, the curves, the per-injection detail, the dilution table and the file paths.
 
 The output folder is `<study>_TK/` next to the raw file. The study is the Study ID of the manifest.
 
@@ -326,9 +326,9 @@ The output folder is `<study>_TK/` next to the raw file. The study is the Study 
 
 ## 12.3 How the concentrations are calculated
 
-1. **Response.** The default is the raw peak area. The internal standard area often drifts across a TK sequence, and the Plots sheet shows it against injection number when its CV over calibrators and samples exceeds `is_cv_limit` (default 20%). `--response=ratio` uses the analyte to internal standard area ratio instead.
-2. **Curves.** Each calibrator set is fitted on its own with the weighting, model choice and acceptance rules of section 4.2. A sample result is the interpolation, by injection order, of its two back-calculated values: a sample injected next to set A is weighted towards the set A curve, one next to set B towards the set B curve. The Sample detail sheet gives both values, the weight and the ratio between them. With `--curve=A` or `--curve=B` one set is used; with `combined` all standards are fitted in one curve.
-3. **LLOQ and blank check.** For each set, the reference blank is the median area of the blank injections within 8 injections of the set (names starting MB, Blank or BLK, not the injection after the top standard). The LLOQ is the lowest standard whose area is at least 5 times that blank (blank at most 20% of the LLOQ response). The higher of the two sets is used, unless `--lloq=` is given. Standards below the LLOQ are left out of the fit. The Calibration sheet shows the blank check, and the console says when the LLOQ was raised.
+1. **Response.** Peak area only (`area`, default) or the analyte to internal standard area ratio (`ratio`). The internal standard area often drifts across a TK sequence; the Plots sheet shows it against injection number when its CV over calibrators and samples exceeds `is_cv_limit` (default 20%).
+2. **Curve.** The responses of the replicate standards (calibrator sets A and B) are averaged at each level, and one regression is fitted to the level means. The regression is linear or quadratic. The weighting is 1/amount² (`1/x2`, default) or 1/response² (`1/y2`) of the level mean. A level whose back-calculated value is more than the tolerance (default 35%) from nominal is dropped, worst first, while at least 3 levels remain; the same limit applies at the LLOQ. The replicate %CV of a level is the CV of the responses that were averaged. When a used level has a %CV above the tolerance the curve is marked as not accepted and every sample carries "Calibration not accepted" in Comments (`cv_action = "flag"`, default). With `cv_action = "exclude"` such levels leave the fit instead. The calibration plot shows the level means, the replicate standards, the fitted line, the equation and the weighted R², in a linear and a log-log view. The Calibration sheet lists every level with the response of each set, the mean, the %CV, the back-calculated value and the deviation. Other curve modes: `interpolate` (each set fitted on its own and the two sample results interpolated by injection order), `A`, `B` (one set) and `combined` (all standards in one regression).
+3. **LLOQ and blank check.** The LLOQ is the lowest accepted level, or `lloq` when given. The reference blank of each set is the median area of the blank injections within 8 injections of the set (names starting MB, Blank or BLK, not the injection after the top standard). When the blank is above 20% of the response at the LLOQ, the console says which level would keep it below 20%, and the Calibration sheet shows the blank check. The LLOQ is not changed automatically.
 4. **Dilution and BLQ.** The back-calculated value is multiplied by the dilution factor. A result below the LLOQ multiplied by the factor is BLQ.
 5. **Re-injections.** When a sample was injected more than once, the last injection with a peak is reported, and Comments reads "Re-injected".
 6. **Flags.** ALOQ and CURVE_FAIL are carried into Comments as "Above ULOQ" and "Calibration not accepted". All flags are in the Sample detail sheet.
@@ -345,7 +345,7 @@ The output folder is `<study>_TK/` next to the raw file. The study is the Study 
 | Summary | Each animal by nominal time, then per group the Average, SD, %CV and N, and one concentration-time plot per group. BLQ and missing results are left out of the statistics. |
 | Time statistics | n, mean, SD, %CV, geometric mean, minimum and maximum by group and nominal time. |
 | NCA | Per animal and per dose group (below). |
-| Calibration | Curve summary of each set, the blank check and every standard with its back-calculated value and bias. |
+| Calibration | The curve (model, weighting, intercept, slope, quadratic term, weighted R², levels, LLOQ, ULOQ, accepted), every level with the response of each calibrator set, the mean, the %CV, the back-calculated value and the deviation, the blank check and the calibration plot with equation and R². |
 | Sample detail | Every sample injection with area, internal standard area, the result from each curve, the weight, the ratio of the two results, the flag and the acquisition time. |
 | Plots | Mean and SD curves (log and linear), dose-normalised mean curves, individual animals, the calibration curves and, when the internal standard varies, the internal standard area against injection number. |
 
@@ -365,12 +365,16 @@ The figures are also written to `<study>_TK/` as PNG files.
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `dil_overrides` | none | Named numeric, dilution factor by subject, for samples without a DIL tag |
-| `curve_mode` | interpolate | interpolate, A, B or combined |
 | `response` | area | area or ratio |
-| `lloq` | from the blank check | LLOQ in ng/mL |
+| `model` | linear | linear or quadratic |
+| `weighting` | 1/x2 | 1/x2 (1/amount²) or 1/y2 (1/response²) |
+| `tolerance` | 0.35 | Limit for the deviation from nominal, the LLOQ and the replicate %CV |
+| `cv_action` | flag | flag (a high replicate %CV fails the curve) or exclude (those levels leave the fit) |
+| `curve_mode` | average | average, interpolate, A, B or combined |
+| `dil_overrides` | none | Named numeric, dilution factor by subject, for samples without a DIL tag |
+| `lloq` | lowest accepted level | LLOQ in ng/mL |
 | `is_cv_limit` | 20 | The internal standard plot is added above this CV (%) |
-| `min_r2` | 0.8 | Minimum adjusted R^2 of the terminal slope |
+| `min_r2` | 0.8 | Minimum adjusted R² of the terminal slope |
 | `species`, `location` | empty | Text for the Species column and the Information sheet |
 | `out_dir` | `<study>_TK` | Output folder |
 
@@ -378,7 +382,7 @@ The figures are also written to `<study>_TK/` as PNG files.
 
 - One analyte per raw file, and one study per run.
 - Times are the nominal hours of the manifest. The actual sampling date and time stay in the manifest and are not used in the NCA.
-- The two calibrator sets are treated as bracketing the samples. A drift that is not smooth between the sets is not corrected, and the ratio column of the Sample detail sheet shows how far apart the two curves are.
+- Averaging the calibrator sets assumes that the two sets are replicates of one curve. When the sets differ systematically (a sensitivity change between them), the replicate %CV is high, the curve fails the %CV limit and the average describes neither set. Use `curve_mode = "interpolate"` to bracket the samples with the two sets.
 - No QC samples are evaluated. Add the acceptance of QCs before the numbers are reported.
 - The NCA is for a sparse, serial profile per animal. Composite or sparse designs need a different method.
 

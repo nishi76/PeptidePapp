@@ -50,16 +50,42 @@ tk_parse_injections <- function(raw, dil_overrides = NULL) {
   list(std = std, samples = sm, ignored = raw[!is_cal & !ok, , drop = FALSE])
 }
 
-#' Calibration set(s) and quantification. curve_mode "interpolate" fits each set on its own and interpolates the two
-#' results by injection order, "A" or "B" use one set, "combined" fits all standards in one curve.
+#' Calibration and quantification. curve_mode "average" (default) averages the responses of the replicate standards at each
+#' level (the calibrator sets) and fits one curve to the level means. A replicate %CV above tol_cv fails the curve (cv_action "flag",
+#' the default) or removes the level from the fit ("exclude").
+#' "interpolate" fits each set on its own and interpolates the two results by injection order, "A" or "B" use one set,
+#' "combined" fits every standard in one curve.
 #' @noRd
-tk_quantify <- function(std, sm, settings, curve_mode = "interpolate", lloq = 0) {
+tk_quantify <- function(std, sm, settings, curve_mode = "average", lloq = 0) {
   std$user_excl <- std$nominal < lloq
   sets <- unique(std$set); sets <- sets[order(vapply(sets, function(s) mean(std$inj_no[std$set == s]), numeric(1)))]
   if (curve_mode %in% sets) { std <- std[std$set == curve_mode, ]; sets <- curve_mode; curve_mode <- "single" }
-  if (length(sets) == 1 && curve_mode != "single") curve_mode <- "single"
+  if (length(sets) == 1 && !curve_mode %in% c("single", "average")) curve_mode <- "single"
   d0 <- sm; d0$own_row <- TRUE; d0$cls <- "SAMPLE"
-  if (curve_mode == "combined") {
+  levels_tbl <- NULL
+  if (curve_mode == "average") {
+    lv <- std[is.finite(std$response) & is.finite(std$nominal), ] %>% dplyr::group_by(nominal) %>%
+      dplyr::summarise(analyte = dplyr::first(analyte), n = dplyr::n(), sd = if (dplyr::n() > 1) stats::sd(response) else NA_real_, response = mean(response),
+                       area = mean(area, na.rm = TRUE), inj_no = min(inj_no), .groups = "drop") %>% dplyr::arrange(nominal)
+    lv$cv <- ifelse(is.finite(lv$sd) & lv$response > 0, 100 * lv$sd / lv$response, NA_real_)
+    lv$cv_fail <- is.finite(lv$cv) & lv$cv > 100 * settings$tol_cv
+    avg <- data.frame(analyte = lv$analyte, nominal = lv$nominal, response = lv$response, inj_no = lv$inj_no, name = paste0("Mean of level ", seq_len(nrow(lv))),
+                      area = lv$area, user_excl = lv$nominal < lloq | (identical(settings$cv_action, "exclude") & lv$cv_fail), stringsAsFactors = FALSE)
+    cv1 <- build_curve(avg, settings)
+    if (is.null(cv1)) stop("Fewer than ", settings$min_levels, " calibration levels at or above the LLOQ.")
+    # replicate %CV is an acceptance criterion of the curve (as in the permeability analysis); the levels stay in the fit
+    used <- cv1$data$nominal[!cv1$data$excluded]
+    cvu <- lv$cv[lv$nominal %in% used]
+    cv1$max_level_cv <- if (all(is.na(cvu))) NA_real_ else max(cvu, na.rm = TRUE)
+    cv1$cv_ok <- is.na(cv1$max_level_cv) || cv1$max_level_cv <= 100 * settings$tol_cv
+    cv1$ok <- cv1$ok && cv1$cv_ok
+    cv <- list(average = cv1)
+    q1 <- quantify_rows(d0, cv1)
+    d0$conc_meas_1 <- q1$conc_meas; d0$conc_1 <- NA_real_; d0$conc_2 <- NA_real_; d0$w <- NA_real_; d0$flag <- q1$flag; d0$conc <- q1$conc
+    wide <- std[is.finite(std$response), ] %>% dplyr::select(nominal, set, response) %>% dplyr::group_by(nominal, set) %>% dplyr::summarise(response = mean(response), .groups = "drop") %>%
+      tidyr::pivot_wider(names_from = set, values_from = response, names_prefix = "Set ")
+    levels_tbl <- lv %>% dplyr::left_join(cv1$data[, c("nominal", "backcalc", "bias_pct", "pass", "excluded")], by = "nominal") %>% dplyr::left_join(wide, by = "nominal")
+  } else if (curve_mode == "combined") {
     cv <- list(all = build_curve(std, settings)); q <- quantify_rows(d0, cv$all)
     d0$conc_meas_1 <- q$conc_meas; d0$conc_1 <- q$conc; d0$conc_2 <- q$conc; d0$flag <- q$flag; d0$w <- NA_real_
     d0$conc <- q$conc
@@ -77,8 +103,8 @@ tk_quantify <- function(std, sm, settings, curve_mode = "interpolate", lloq = 0)
     d0$flag <- mapply(fl, q1$flag, q2$flag, USE.NAMES = FALSE)
   }
   d0$spread <- pmax(d0$conc_1, d0$conc_2) / pmin(d0$conc_1, d0$conc_2)
-  lloq <- max(vapply(cv, function(z) z$lloq, numeric(1))); uloq <- min(vapply(cv, function(z) z$uloq, numeric(1)))
-  list(samples = d0, curves = cv, sets = sets, mode = curve_mode, lloq = lloq, uloq = uloq, std = std)
+  lloq_v <- max(vapply(cv, function(z) z$lloq, numeric(1))); uloq_v <- min(vapply(cv, function(z) z$uloq, numeric(1)))
+  list(samples = d0, curves = cv, sets = sets, mode = curve_mode, lloq = lloq_v, uloq = uloq_v, std = std, levels = levels_tbl)
 }
 
 #' Blank interference per calibrator set: the reference blank is the median area of the blank injections (names starting
@@ -259,13 +285,43 @@ tk_figures <- function(ct, tstat, analyte, out_dir, prefix) {
 }
 
 #' @noRd
-tk_calibration_figure <- function(q, analyte, file) {
-  s <- q$std; s$resp <- s$area
+tk_calibration_figure <- function(q, analyte, file, settings, response = "area") {
+  ylab <- if (response == "ratio") "Peak area ratio (analyte / internal standard)" else "Peak area"
+  cvv <- q$curves[[1]]; fit <- cvv$fit
+  eq_txt <- function(k) {
+    f <- function(x) formatC(x, digits = 4, format = "g")
+    sg <- function(x) if (is.na(x)) "" else paste0(if (x < 0) " - " else " + ", f(abs(x)))
+    if (is.na(k$quad)) paste0("y = ", f(k$intercept), sg(k$slope), " x") else paste0("y = ", f(k$intercept), sg(k$slope), " x", sg(k$quad), " x\u00b2")
+  }
+  lab <- paste0(eq_txt(fit_coefs(fit)), "\nR\u00b2 (weighted) = ", formatC(fit_r2(fit), digits = 4, format = "f"), "\nModel: ", cvv$model, ", weighting ", weight_label(settings),
+                "\nLevels used: ", cvv$n_levels, "; tolerance ", 100 * settings$tol_std, "%")
+  if (q$mode == "average") {
+    lv <- q$levels; lv$used <- !lv$excluded
+    rep <- q$std[is.finite(q$std$response), ]
+    mk <- function(logxy) {
+      p <- ggplot2::ggplot() +
+        ggplot2::geom_point(data = rep, ggplot2::aes(nominal, response), colour = "grey60", size = 1.4, alpha = 0.8) +
+        ggplot2::geom_line(data = if (logxy) cvv$pred[cvv$pred$response > 0, ] else cvv$pred, ggplot2::aes(nominal, response), colour = "#2c7fb8", linewidth = 0.8) +
+        ggplot2::geom_point(data = lv, ggplot2::aes(nominal, response, shape = used, fill = used), size = 2.8, colour = "#08306b") +
+        ggplot2::scale_shape_manual(values = c(`TRUE` = 21, `FALSE` = 4), labels = c(`TRUE` = "Used in fit", `FALSE` = "Left out"), name = NULL) +
+        ggplot2::scale_fill_manual(values = c(`TRUE` = "#2c7fb8", `FALSE` = NA), labels = c(`TRUE` = "Used in fit", `FALSE` = "Left out"), name = NULL) +
+        ggplot2::labs(x = "Nominal (ng/mL)", y = ylab) + tk_theme()
+      if (logxy) p + ggplot2::scale_x_log10(labels = scales::label_comma()) + ggplot2::scale_y_log10(labels = scales::label_comma()) + ggplot2::labs(subtitle = "Log-log view")
+      else p + ggplot2::scale_x_continuous(labels = scales::label_comma()) + ggplot2::scale_y_continuous(labels = scales::label_comma()) +
+        ggplot2::annotate("text", x = -Inf, y = Inf, label = lab, hjust = -0.05, vjust = 1.15, size = 3.3, family = "sans") + ggplot2::labs(subtitle = "Level means (grey: replicate standards)")
+    }
+    pl <- ggpubr::ggarrange(mk(FALSE), mk(TRUE), ncol = 2, common.legend = TRUE, legend = "bottom")
+    pl <- ggpubr::annotate_figure(pl, top = ggpubr::text_grob(paste0("Calibration, ", analyte), face = "bold", size = 13, hjust = 0, x = 0.01))
+    ggplot2::ggsave(file, pl, width = 11, height = 5, dpi = 150, bg = "white")
+    return(invisible(file))
+  }
+  s <- q$std; s$resp <- s$response
   pr <- dplyr::bind_rows(lapply(names(q$curves), function(k) { p <- q$curves[[k]]$pred; p$set <- k; p }))
-  p <- ggplot2::ggplot(s, ggplot2::aes(nominal, resp, colour = set)) + ggplot2::geom_point(ggplot2::aes(shape = !is.na(level)), size = 2, show.legend = FALSE) +
+  p <- ggplot2::ggplot(s, ggplot2::aes(nominal, resp, colour = set)) + ggplot2::geom_point(size = 2) +
     ggplot2::geom_line(data = pr, ggplot2::aes(nominal, response, colour = set), linewidth = 0.7) +
     ggplot2::scale_x_log10(labels = scales::label_comma()) + ggplot2::scale_y_log10(labels = scales::label_comma()) +
-    ggplot2::labs(title = paste0("Calibration, ", analyte), x = "Nominal (ng/mL)", y = "Peak area", colour = "Standard set") + tk_theme()
+    ggplot2::annotate("text", x = Inf, y = -Inf, label = lab, hjust = 1.05, vjust = -0.3, size = 3.2) +
+    ggplot2::labs(title = paste0("Calibration, ", analyte), x = "Nominal (ng/mL)", y = ylab, colour = "Standard set") + tk_theme()
   ggplot2::ggsave(file, p, width = 6.5, height = 4.5, dpi = 150, bg = "white")
 }
 
@@ -310,12 +366,12 @@ tk_method_table <- function(settings, raw, analyte, q, istats, study = "") {
   xfer <- mk("Sample extraction", "Sample and standard transfer", "TBD")
   proc <- rbind(hd("Data processing"), mk("Data processing",
     c("Response", "Regression", "Calibrator sets", "Internal standard", "Acceptance", "LLOQ and range", "Dilution", "Re-injection", "BLQ", "NCA"),
-    c(paste0("Peak area of ", analyte, "; no internal-standard correction."),
+    c(if (identical(settings$response, "ratio")) paste0("Peak area ratio of ", analyte, " to the internal standard.") else paste0("Peak area of ", analyte, "; no internal-standard correction."),
       paste0(settings$model, " model chosen per curve, weighting ", weight_label(settings)),
-      if (q$mode == "interpolate") paste0("Sets ", paste(q$sets, collapse = " and "), " were fitted separately; each sample result is the interpolation, by injection order, of the two curve results.") else paste0("Curve mode: ", q$mode),
-      sprintf("Area varied between injections (median %s, range %s to %s, CV %s%%; set %s median %s, set %s median %s), so the area was used without correction.", fm(istats$all_med), fm(istats$all_min), fm(istats$all_max), round(istats$all_cv), q$sets[1], fm(istats$a_med), q$sets[length(q$sets)], fm(istats$b_med)),
-      paste0("Standards within ", 100 * settings$tol_std, "% of nominal (", 100 * (settings$tol_lloq %||% settings$tol_std), "% at the LLOQ); failing standards dropped one at a time."),
-      paste0("LLOQ ", signif(q$lloq, 4), " ng/mL (lowest accepted standard that gives at least 5 times the blank area); ULOQ ", signif(q$uloq, 4), " ng/mL."),
+      if (q$mode == "average") paste0("The responses of the replicate standards (sets ", paste(q$sets, collapse = " and "), ") were averaged at each level and the regression was fitted to the level means. The curve is accepted when the replicate %CV of the used levels is within ", 100 * settings$tol_cv, "%.") else if (q$mode == "interpolate") paste0("Sets ", paste(q$sets, collapse = " and "), " were fitted separately; each sample result is the interpolation, by injection order, of the two curve results.") else paste0("Curve mode: ", q$mode),
+      sprintf("Internal standard area varied between injections (median %s, range %s to %s, CV %s%%; set %s median %s, set %s median %s), so the area was used without correction.", fm(istats$all_med), fm(istats$all_min), fm(istats$all_max), round(istats$all_cv), q$sets[1], fm(istats$a_med), q$sets[length(q$sets)], fm(istats$b_med)),
+      paste0("Levels within ", 100 * settings$tol_std, "% of nominal (also at the LLOQ) and replicate %CV within ", 100 * settings$tol_cv, "%; a failing level is dropped, worst first, while at least ", settings$min_levels, " levels remain."),
+      paste0("LLOQ ", signif(q$lloq, 4), " ng/mL (lowest accepted level); ULOQ ", signif(q$uloq, 4), " ng/mL."),
       "Samples named DIL<n> were diluted n-fold before analysis; the reported concentration is the back-calculated value multiplied by n, and BLQ is judged against the LLOQ multiplied by n.",
       "The last injection with a peak is reported.",
       "BLQ values are left out of means and SDs; before the first quantifiable result they count as zero in AUC.",
@@ -393,12 +449,27 @@ tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, fi
   openxlsx::setColWidths(wb, "NCA", 1:ncol(nca), "auto")
   # Calibration
   openxlsx::addWorksheet(wb, "Calibration")
-  cl <- dplyr::bind_rows(lapply(names(q$curves), function(k) { z <- q$curves[[k]]; z$data$curve <- k; z$data }))
-  cl <- cl[, c("curve", "inj_no", "name", "nominal", "area", "backcalc", "bias_pct", "pass", "excluded")]; names(cl) <- c("Curve", "Inj.", "Standard", "Nominal (ng/mL)", "Area", "Back-calculated (ng/mL)", "Bias (%)", "Within limit", "Dropped")
-  cs <- dplyr::bind_rows(lapply(names(q$curves), function(k) { z <- q$curves[[k]]; data.frame(Curve = k, Model = z$model, Levels = z$n_levels, LLOQ = z$lloq, ULOQ = z$uloq, `Max level CV (%)` = z$max_level_cv, Accepted = z$ok, check.names = FALSE) }))
-  openxlsx::writeData(wb, "Calibration", cs, headerStyle = hs); openxlsx::writeData(wb, "Calibration", bchk, startRow = nrow(cs) + 3, headerStyle = hs, na.string = "")
-  openxlsx::writeData(wb, "Calibration", cl, startRow = nrow(cs) + nrow(bchk) + 6, headerStyle = hs, na.string = "")
-  openxlsx::insertImage(wb, "Calibration", calfig, width = 6.5, height = 4.5, startRow = 2, startCol = 12, units = "in", dpi = 150); openxlsx::setColWidths(wb, "Calibration", 1:9, "auto")
+  cvv <- q$curves[[1]]; cf <- fit_coefs(cvv$fit)
+  cs <- dplyr::bind_rows(lapply(names(q$curves), function(k) { z <- q$curves[[k]]; co <- fit_coefs(z$fit)
+    data.frame(Curve = k, Model = z$model, Weighting = weight_label(settings), Intercept = co$intercept, Slope = co$slope, `Quadratic term` = co$quad, `Weighted R2` = fit_r2(z$fit),
+               Levels = z$n_levels, LLOQ = z$lloq, ULOQ = z$uloq, Accepted = z$ok, check.names = FALSE) }))
+  openxlsx::writeData(wb, "Calibration", "Calibration curve", startRow = 1, colNames = FALSE); openxlsx::addStyle(wb, "Calibration", bd, rows = 1, cols = 1)
+  openxlsx::writeData(wb, "Calibration", cs, startRow = 2, headerStyle = hs); r0 <- nrow(cs) + 4
+  if (!is.null(q$levels)) {
+    lv <- q$levels; setcols <- grep("^Set ", names(lv), value = TRUE)
+    lt <- data.frame(`Nominal (ng/mL)` = lv$nominal, lv[setcols], `Mean response` = lv$response, N = lv$n, `%CV of replicates` = lv$cv, `CV within limit` = !lv$cv_fail,
+                     `Back-calculated (ng/mL)` = lv$backcalc, `Deviation (%)` = lv$bias_pct, `Within tolerance` = lv$pass, `Used in fit` = !lv$excluded, check.names = FALSE)
+    openxlsx::writeData(wb, "Calibration", paste0("Calibration levels (responses averaged over the replicate standards; tolerance ", 100 * settings$tol_std, "% for deviation and %CV)"), startRow = r0, colNames = FALSE)
+    openxlsx::addStyle(wb, "Calibration", bd, rows = r0, cols = 1)
+    openxlsx::writeData(wb, "Calibration", lt, startRow = r0 + 1, headerStyle = hs, na.string = ""); r0 <- r0 + nrow(lt) + 3
+  } else {
+    cl <- dplyr::bind_rows(lapply(names(q$curves), function(k) { z <- q$curves[[k]]; z$data$curve <- k; z$data }))
+    cl <- cl[, c("curve", "inj_no", "name", "nominal", "response", "backcalc", "bias_pct", "pass", "excluded")]; names(cl) <- c("Curve", "Inj.", "Standard", "Nominal (ng/mL)", "Response", "Back-calculated (ng/mL)", "Deviation (%)", "Within tolerance", "Dropped")
+    openxlsx::writeData(wb, "Calibration", cl, startRow = r0, headerStyle = hs, na.string = ""); r0 <- r0 + nrow(cl) + 3
+  }
+  openxlsx::writeData(wb, "Calibration", "Blank check (reference blank against the lowest standard)", startRow = r0, colNames = FALSE); openxlsx::addStyle(wb, "Calibration", bd, rows = r0, cols = 1)
+  openxlsx::writeData(wb, "Calibration", bchk, startRow = r0 + 1, headerStyle = hs, na.string = "")
+  openxlsx::insertImage(wb, "Calibration", calfig, width = 9.9, height = 4.5, startRow = 2, startCol = 14, units = "in", dpi = 150); openxlsx::setColWidths(wb, "Calibration", 1:12, "auto")
   # Sample detail
   openxlsx::addWorksheet(wb, "Sample detail")
   sd <- q$samples; sdout <- data.frame(`Inj.` = sd$inj_no, `Injection name` = sd$name, Subject = sd$subject, Hour = sd$hour, Dilution = sd$dil, `Dilution tag in name` = !is.na(sd$dil_tag), Area = sd$area, `ISTD area` = sd$istd_area,
@@ -411,8 +482,8 @@ tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, fi
   openxlsx::insertImage(wb, "Plots", figs$mean_lin, width = 7, height = 4.8, startRow = 2, startCol = 13, units = "in", dpi = 150)
   openxlsx::insertImage(wb, "Plots", figs$dose_norm, width = 7, height = 4.8, startRow = 28, startCol = 1, units = "in", dpi = 150)
   openxlsx::insertImage(wb, "Plots", figs$individual, width = 12, height = 4.6 * 12 / 12, startRow = 54, startCol = 1, units = "in", dpi = 150)
-  openxlsx::insertImage(wb, "Plots", calfig, width = 6.5, height = 4.5, startRow = 80, startCol = 1, units = "in", dpi = 150)
-  if (!is.null(isfig)) openxlsx::insertImage(wb, "Plots", isfig, width = 6.5, height = 4.8, startRow = 80, startCol = 13, units = "in", dpi = 150)
+  openxlsx::insertImage(wb, "Plots", calfig, width = if (q$mode == "average") 9.9 else 6.5, height = 4.5, startRow = 80, startCol = 1, units = "in", dpi = 150)
+  if (!is.null(isfig)) openxlsx::insertImage(wb, "Plots", isfig, width = 6.5, height = 4.8, startRow = 80, startCol = if (q$mode == "average") 19 else 13, units = "in", dpi = 150)
   openxlsx::saveWorkbook(wb, file, overwrite = TRUE)
   invisible(file)
 }
@@ -426,15 +497,21 @@ tk_write_workbook <- function(file, ct, tstat, nca, ncag, q, analyte, istats, fi
 #' @param curve_mode "interpolate" (default), "A", "B" or "combined".
 #' @param response "area" (default) or "ratio" (analyte area over internal standard area).
 #' @param species,location Text for the Species column and the Information sheet.
+#' @param model "linear" (default) or "quadratic".
+#' @param weighting "1/x2" (1/amount squared, default) or "1/y2" (1/response squared).
+#' @param tolerance Acceptance limit as a fraction for the deviation of a level from nominal, the LLOQ and the replicate %CV (default 0.35).
+#' @param cv_action "flag" (a replicate %CV above the tolerance fails the curve) or "exclude" (those levels leave the fit).
 #' @param min_r2 Minimum adjusted R2 for the terminal slope.
 #' @param is_cv_limit The internal standard plot is added to the Plots sheet when the CV of the internal standard area over calibrators and samples exceeds this percentage (default 20).
 #' @param lloq LLOQ in ng/mL; default the highest of the curve LLOQs and the level that keeps the blank at or below 20% of the standard.
 #' @return list with the concentration table, statistics, NCA, curves and file paths
 #' @export
-run_tk <- function(raw_file, manifest_file, dil_overrides = NULL, out_dir = NULL, curve_mode = "interpolate", response = c("area", "ratio"), species = NA_character_,
-                   location = "", min_r2 = 0.8, lloq = NULL, is_cv_limit = 20, settings = NULL) {
-  response <- match.arg(response)
+run_tk <- function(raw_file, manifest_file, dil_overrides = NULL, out_dir = NULL, curve_mode = "average", response = c("area", "ratio"), model = c("linear", "quadratic"), weighting = c("1/x2", "1/y2"),
+                   tolerance = 0.35, cv_action = c("flag", "exclude"), species = NA_character_, location = "", min_r2 = 0.8, lloq = NULL, is_cv_limit = 20, settings = NULL) {
+  response <- match.arg(response); model <- match.arg(model); weighting <- match.arg(weighting); cv_action <- match.arg(cv_action)
   if (is.null(settings)) settings <- load_settings(NULL)
+  settings$model <- model; settings$weight_pow <- 2; settings$weight_var <- if (weighting == "1/y2") "y" else "x"
+  settings$tol_std <- tolerance; settings$tol_lloq <- tolerance; settings$tol_cv <- tolerance; settings$response <- response; settings$cv_action <- cv_action
   rd <- read_raw_peaks(raw_file); raw <- rd$data
   analytes <- unique(raw$analyte[!is.na(raw$analyte)]); analyte <- analytes[1]
   if (length(analytes) > 1) pp_msg("More than one analyte in the raw file; using ", analyte, ".")
@@ -445,11 +522,10 @@ run_tk <- function(raw_file, manifest_file, dil_overrides = NULL, out_dir = NULL
   if (!nrow(pr$std)) stop("No calibrators named like CAL1-A found in the raw file.")
   if (!nrow(pr$samples)) stop("No samples named like 1501_4h or 2501_1h DIL50 found in the raw file.")
   bchk <- tk_blank_check(raw, pr$std)
-  lq <- if (is.null(lloq)) max(bchk[["Lowest level at 5x blank (ng/mL)"]], na.rm = TRUE) else lloq
-  if (any(bchk[["Lowest level at 5x blank (ng/mL)"]] > min(pr$std$nominal, na.rm = TRUE), na.rm = TRUE))
-    pp_msg("Blank area above 20% of the lowest standards (", paste(bchk$Curve, signif(bchk[["Lowest level at 5x blank (ng/mL)"]], 3), sep = ": ", collapse = ", "), " ng/mL needed). LLOQ set to ", lq, " ng/mL; standards below it are left out of the fit.")
-  pr$std$below_lloq <- pr$std$nominal < lq
-  q <- tk_quantify(pr$std, pr$samples, settings, curve_mode, lq)
+  q <- tk_quantify(pr$std, pr$samples, settings, curve_mode, if (is.null(lloq)) 0 else lloq)
+  if (!is.null(lloq)) q$lloq <- max(q$lloq, lloq)
+  nb <- bchk[["Lowest level at 5x blank (ng/mL)"]]
+  if (any(nb > q$lloq, na.rm = TRUE)) pp_msg("The blank is above 20% of the response at the LLOQ of ", signif(q$lloq, 3), " ng/mL (", paste(bchk$Curve, signif(nb, 3), sep = ": ", collapse = ", "), " ng/mL would keep it below 20%). Check the Calibration sheet or set lloq.")
   q <- tk_pick_injection(q)
   miss <- setdiff(unique(paste(q$samples$subject, q$samples$hour)), paste(man$.subject, man$.hour))
   if (length(miss)) pp_msg("Not in the manifest (left out): ", paste(miss, collapse = ", "))
@@ -466,7 +542,7 @@ run_tk <- function(raw_file, manifest_file, dil_overrides = NULL, out_dir = NULL
   study <- if ("Study ID" %in% names(man)) man[["Study ID"]][1] else tools::file_path_sans_ext(basename(raw_file))
   if (is.null(out_dir)) out_dir <- file.path(dirname(normalizePath(raw_file)), paste0(study, "_TK"))
   dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-  figs <- tk_figures(ct, tstat, analyte, out_dir, paste0(study, "_TK")); calfig <- file.path(out_dir, paste0(study, "_TK_calibration.png")); tk_calibration_figure(q, analyte, calfig)
+  figs <- tk_figures(ct, tstat, analyte, out_dir, paste0(study, "_TK")); calfig <- file.path(out_dir, paste0(study, "_TK_calibration.png")); tk_calibration_figure(q, analyte, calfig, settings, response)
   isn <- raw$istd_area[grepl("^CAL|^[0-9]{4}_", raw$name) & is.finite(raw$istd_area)]
   ia <- raw$istd_area[is.finite(raw$istd_area) & grepl(paste0("^CAL[ _]?[0-9]+[-_ ]?", q$sets[1], "$"), raw$name, ignore.case = TRUE)]
   ib <- raw$istd_area[is.finite(raw$istd_area) & grepl(paste0("^CAL[ _]?[0-9]+[-_ ]?", q$sets[length(q$sets)], "$"), raw$name, ignore.case = TRUE)]
