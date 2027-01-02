@@ -10,9 +10,9 @@
 
 study:
   title: ""
-  study_id: "JC_82726"
+  study_id: ""
   notebook_ref: ""
-  analyst: "Nishikant Wase"
+  analyst: ""
   client: " "
   sample_receipt_date: ""
   sample_storage: "Cryo"
@@ -21,16 +21,13 @@ study:
   sequence_name: " "
 
 report:                    # cover page and approval page of the Word report
-  company: "Thermo Fisher Scientific"
+  company: ""
   title: "Peptide Permeability Assay (Papp) by LC-MS/MS"
   report_number: ""        # for example the LCMSK report number
   logo_file: "logo.png"    # image in inst/extdata or a full path (png or jpg); empty prints the company name
   logo_width_in: 2.2
-  lab_lines:
-    - "PPD Laboratory Services Bioanalytical Lab"
-    - "8700 Quioccasin Road"
-    - "Henrico, Virginia  23229"
-    - "804.359.1900"
+  lab_lines: ""
+    
   signatories:             # one row per person in the approval table; names and titles are filled in by hand
     - name: "[Name]"
       role: ["[Title]"]
